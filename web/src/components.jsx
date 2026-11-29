@@ -1,11 +1,11 @@
 // Small shared UI pieces.
 import React, { useState } from 'react';
 
-export function MicButton({ state, onClick, disabled, size = 'big', target }) {
+export function MicButton({ state, onClick, disabled, size = 'big', target, beckon = false }) {
   const label = { idle: 'Tap to talk', listening: 'Listening… tap when done', thinking: 'Thinking…', speaking: 'Speaking… tap to quiet' }[state];
   return (
     <button
-      className={`mic mic-${size} mic-${state}`}
+      className={`mic mic-${size} mic-${state} ${beckon && state === 'idle' ? 'beckon' : ''}`}
       data-target={target}
       onClick={onClick}
       disabled={disabled || state === 'thinking'}

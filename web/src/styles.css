@@ -366,31 +366,28 @@ h1 .bi { font-size: 18px; }
 .pseg button[aria-pressed='true'] { background: #fff; color: #1D3C78; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
 
 /* ---------- Sample run coach mark: "tap here" ---------- */
-[data-demo-focus='mic'] [data-target='mic'],
 [data-demo-focus='start'] [data-target='start'],
 [data-demo-focus='book-first'] [data-target='book-first'],
 [data-demo-focus='yes-book'] [data-target='yes-book'],
 [data-demo-focus='call-next'] [data-target='call-next'],
 [data-demo-focus='show-all'] [data-target='show-all'],
 [data-demo-focus='whatsapp'] [data-target='whatsapp'] {
-  position: relative; z-index: 2; animation: coach 1.6s ease-out infinite; outline: 3px solid #E3A447; outline-offset: 3px;
+  position: relative; z-index: 2; animation: tapRing 1.5s ease-out infinite;
 }
 [data-demo-focus] [data-target]::after {
   content: none;
 }
-[data-demo-focus='mic'] [data-target='mic']::after,
 [data-demo-focus='start'] [data-target='start']::after,
 [data-demo-focus='book-first'] [data-target='book-first']::after,
 [data-demo-focus='yes-book'] [data-target='yes-book']::after,
 [data-demo-focus='call-next'] [data-target='call-next']::after,
 [data-demo-focus='show-all'] [data-target='show-all']::after,
 [data-demo-focus='whatsapp'] [data-target='whatsapp']::after {
-  content: 'Tap here'; position: absolute; left: 50%; top: -34px; transform: translateX(-50%);
-  background: #1C1B19; color: #fff; font: 700 12px/1 'Noto Sans', sans-serif; padding: 6px 10px; border-radius: 999px;
-  white-space: nowrap; pointer-events: none; box-shadow: 0 6px 14px rgb(0 0 0 / 22%);
+  content: 'Tap here'; position: absolute; left: 50%; bottom: calc(100% + 12px); transform: translateX(-50%);
+  background: #fff; color: #1C1B19; font: 700 13px/1 'Noto Sans', sans-serif; padding: 8px 12px; border-radius: 12px;
+  white-space: nowrap; pointer-events: none; box-shadow: 0 10px 24px -10px rgb(0 0 0 / 45%), 0 0 0 1px rgb(0 0 0 / 5%);
+  animation: bob 1.8s ease-in-out infinite;
 }
-[data-demo-focus='mic'] [data-target='mic']::after { top: auto; bottom: -40px; }
-[data-demo-focus='mic'] .mic-label { visibility: hidden; }
 @keyframes coach {
   0% { box-shadow: 0 0 0 0 rgb(227 164 71 / 55%); }
   70% { box-shadow: 0 0 0 14px rgb(227 164 71 / 0%); }
@@ -402,3 +399,45 @@ h1 .bi { font-size: 18px; }
 }
 
 .pbtn.live { background: #E8EDF7; color: #1D3C78; margin-left: auto; }
+
+/* Ring that grows out of the target, like a ripple (no box, no glow) */
+@keyframes tapRing {
+  0% { outline: 3px solid rgb(29 60 120 / 90%); outline-offset: 0; }
+  100% { outline: 3px solid rgb(29 60 120 / 0%); outline-offset: 12px; }
+}
+@keyframes bob { 0%, 100% { transform: translate(-50%, 0); } 50% { transform: translate(-50%, -4px); } }
+
+/* ---------- Mic that invites a tap: two ripples + a small nudge + a speech bubble ---------- */
+.mic-stage { position: relative; display: flex; justify-content: center; padding-top: 8px; }
+.mic-stage:has(.tap-bubble) { padding-top: 64px; }
+.mic.beckon::before, .mic.beckon::after {
+  content: ''; position: absolute; inset: 0; border-radius: 50%; pointer-events: none;
+  box-shadow: 0 0 0 4px rgb(29 60 120 / 55%), 0 0 0 10px rgb(29 60 120 / 10%);
+  animation: micWave 2.4s cubic-bezier(.2, .6, .3, 1) infinite;
+}
+.mic.beckon::after { animation-delay: .8s; }
+.mic.beckon svg { animation: micNudge 2.4s ease-in-out infinite; }
+@keyframes micWave { 0% { transform: scale(1); opacity: .9; } 100% { transform: scale(1.7); opacity: 0; } }
+@keyframes micNudge {
+  0%, 55%, 100% { transform: translateY(0) scale(1); }
+  62% { transform: translateY(-3px) scale(1.08); }
+  70% { transform: translateY(0) scale(1); }
+}
+.tap-bubble {
+  position: absolute; left: 50%; top: 0; z-index: 3; translate: -50% 0;
+  background: #fff; color: #1C1B19; border-radius: 16px; padding: 9px 14px 10px;
+  font: 700 15px/1.2 'Noto Sans', sans-serif; white-space: nowrap; text-align: left;
+  box-shadow: 0 12px 26px -12px rgb(0 0 0 / 40%), 0 0 0 1px rgb(0 0 0 / 5%);
+  animation: bubbleIn .4s cubic-bezier(.23, 1, .32, 1) both, bubbleBob 2.4s ease-in-out .4s infinite;
+}
+.tap-bubble { text-align: center; }
+.tap-bubble small { display: block; margin-top: 3px; font: 500 13px/1.2 'Noto Sans Telugu', 'Noto Sans', sans-serif; color: #625E56; }
+.tap-bubble::after {
+  content: ''; position: absolute; left: 50%; bottom: -6px; margin-left: -6px; width: 12px; height: 12px; background: #fff;
+  transform: rotate(45deg); border-radius: 0 0 3px 0; box-shadow: 1px 1px 0 rgb(0 0 0 / 5%);
+}
+@keyframes bubbleIn { from { opacity: 0; transform: translateY(6px) scale(.96); } to { opacity: 1; transform: none; } }
+@keyframes bubbleBob { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .mic.beckon::before, .mic.beckon::after, .mic.beckon svg, .tap-bubble { animation: none; }
+}

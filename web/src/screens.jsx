@@ -21,7 +21,7 @@ function Heard({ heard, live }) {
   return <p className="heard">“{live || heard}”</p>;
 }
 
-export function Home({ area, micState, level, heard, live, onMic, onTile, activeRequest, onResume, showSample, onSample }) {
+export function Home({ area, micState, level, heard, live, onMic, onTile, activeRequest, onResume, showSample, onSample, beckon }) {
   const [i, setI] = useState(0);
   useEffect(() => {
     const t = setInterval(() => setI((n) => (n + 1) % EXAMPLES.length), 4000);
@@ -37,7 +37,15 @@ export function Home({ area, micState, level, heard, live, onMic, onTile, active
         </button>
       )}
       <h1>What do you need?<span className="bi">మీకు ఏం కావాలి?</span></h1>
-      <MicButton state={micState} onClick={onMic} target="mic" />
+      <div className="mic-stage">
+        {beckon && micState === 'idle' && (
+          <span className="tap-bubble" aria-hidden="true">
+            Tap and speak
+            <small>నొక్కి మాట్లాడండి</small>
+          </span>
+        )}
+        <MicButton state={micState} onClick={onMic} target="mic" beckon={beckon} />
+      </div>
       {micState === 'listening' ? <Waveform level={level} /> : <p className="example">{EXAMPLES[i]}</p>}
       <Heard heard={heard} live={live} />
       <div className="tiles">

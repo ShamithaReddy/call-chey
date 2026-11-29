@@ -867,6 +867,7 @@ export default function App() {
           area={area}
           onTile={onTile}
           activeRequest={null}
+          beckon={demo ? demoFocus === 'mic' : turns.length === 0}
           showSample={status ? !status.callsReady || !status.voiceReady : false}
           onSample={() => startDemo()}
         />
