@@ -11,7 +11,7 @@ import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.js
 
 const INTRO_TE = 'నేను మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు చెప్పకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
 const SETTINGS_KEY = 'cc_settings';
-const DEFAULT_SETTINGS = { voice: true, handsFree: true, typing: false };
+const DEFAULT_SETTINGS = { voice: true, handsFree: true, typing: false, callMode: 'parallel' };
 function loadSettings() {
   try {
     return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
@@ -65,6 +65,7 @@ export default function App() {
   const [testMode, setTestMode] = useState(false);
   const [results, setResults, resultsRef] = useStateRef(null);
   const [booking, setBooking] = useState(null);
+  const [step, setStep, stepRef] = useStateRef(null); // one-by-one mode: the check-in after a call
   const [sample, setSample, sampleRef] = useStateRef(false);
   const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
   const [toast, setToast] = useState(null);
@@ -97,6 +98,17 @@ export default function App() {
 
   // Voice on/off (the app speaking), hands-free on/off (mic opens by itself after a question),
   // and type instead (for a noisy place, a meeting, or anyone who can't speak right now).
+  function setSetting(key, value) {
+    const next = { ...settingsRef.current, [key]: value };
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode */
+    }
+    api.log('setting', { [key]: value });
+  }
+
   function toggleSetting(key) {
     const next = { ...settingsRef.current, [key]: !settingsRef.current[key] };
     setSettings(next);
@@ -243,6 +255,16 @@ export default function App() {
   // ---------- one conversational turn ----------
 
   function conversationState(duringPlayback = false) {
+    const s = stepRef.current;
+    if (s && stageRef.current === 'calling') {
+      return {
+        stage: 'step',
+        slots: slotsRef.current,
+        language: languageRef.current,
+        duringPlayback,
+        options: [{ name: s.last.vendor.name, priceText: s.last.priceText, canBook: s.canBook }],
+      };
+    }
     return {
       stage: stageRef.current,
       slots: slotsRef.current,
@@ -307,6 +329,12 @@ export default function App() {
     unclear.current = 0;
 
     const current = stageRef.current;
+    if (stepRef.current && current === 'calling') {
+      if (r.intent === 'book_current') return bookFromStep(r.say);
+      if (r.intent === 'next_vendor') return nextFromStep(r.say);
+      if (r.intent === 'show_results') return finishFromStep(r.say);
+      return speak(r.say, { listenAfter: true });
+    }
     if (current === 'home' || current === 'readback') {
       setSlots(r.slots);
       setMissing(r.missing ?? []);
@@ -355,7 +383,15 @@ export default function App() {
     closeEvents.current?.();
     closeEvents.current = api.events(id, {
       sample: () => setSample(true),
-      status: (d) => setCallMessage(d.message),
+      status: (d) => {
+        setCallMessage(d.message);
+        if (d.status === 'calling') setStep(null);
+      },
+      step: (st) => {
+        setStep(st);
+        notify(`${id}:step:${st.last.vendor.id}`, st.canBook ? `💰 ${st.last.vendor.name}: ${st.last.priceText}` : `${st.last.vendor.name}: no price`, `Call ${st.done} of ${st.total} done`);
+        speak(st.say, { listenAfter: true });
+      },
       vendors: (d) => {
         setVendors(d.vendors);
         setTestMode(Boolean(d.testMode));
@@ -378,6 +414,7 @@ export default function App() {
         });
       },
       results: (res) => {
+        setStep(null);
         notify(`${id}:results`, '✅ All calls done', res.ranked.length ? `${res.ranked.length} quotes ready to compare` : 'No clear prices this time');
         setResults(res);
         setStage('results');
@@ -407,13 +444,50 @@ export default function App() {
     setResults(null);
     setCallMessage('Finding vendors near you…');
     try {
-      const { id } = await api.createRequest({ slots: slotsRef.current, location: location.current, language: languageRef.current });
+      const { id } = await api.createRequest({
+        slots: slotsRef.current,
+        location: location.current,
+        language: languageRef.current,
+        callMode: settingsRef.current.callMode,
+      });
       requestId.current = id;
       openEvents(id);
       await api.start(id);
     } catch (e) {
       showError(e);
       setStage('readback');
+    }
+  }
+
+  // ---------- one-by-one mode ----------
+
+  async function bookFromStep(text) {
+    const s = stepRef.current;
+    if (!s?.canBook) return;
+    chosen.current = s.last;
+    setStep(null);
+    setStage('confirm');
+    if (text) speak(text, { listenAfter: true });
+    else setSay('');
+  }
+
+  async function nextFromStep(text) {
+    if (text) speak(text);
+    setStep(null);
+    try {
+      await api.next(requestId.current);
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  async function finishFromStep(text) {
+    if (text) speak(text);
+    setStep(null);
+    try {
+      await api.finish(requestId.current);
+    } catch (e) {
+      showError(e);
     }
   }
 
@@ -555,6 +629,7 @@ export default function App() {
     setCalls([]);
     setResults(null);
     setBooking(null);
+    setStep(null);
     setSay('');
     setHeard('');
     setSample(false);
@@ -596,10 +671,29 @@ export default function App() {
         />
       )}
       {stage === 'readback' && (
-        <Readback {...voiceProps} slots={slots} missing={missing} say={say} budgetFlag={budgetFlag} onConfirm={startCalling} />
+        <Readback
+          {...voiceProps}
+          slots={slots}
+          missing={missing}
+          say={say}
+          budgetFlag={budgetFlag}
+          onConfirm={startCalling}
+          callMode={settings.callMode}
+          onCallMode={(m) => setSetting('callMode', m)}
+        />
       )}
       {stage === 'calling' && (
-        <Calling vendors={vendors} calls={calls} message={callMessage} testMode={testMode} onStop={() => stopEverything()} />
+        <Calling
+          vendors={vendors}
+          calls={calls}
+          message={callMessage}
+          testMode={testMode}
+          onStop={() => stopEverything()}
+          step={step}
+          onBookStep={() => bookFromStep()}
+          onNextStep={() => nextFromStep()}
+          onFinishStep={() => finishFromStep()}
+        />
       )}
       {stage === 'results' && results && (
         <Results {...voiceProps} results={results} say={say} onChoose={onChoose} onMore={callMore} onChange={changeRequest} />

@@ -57,7 +57,7 @@ export function Home({ area, micState, level, heard, live, onMic, onTile, active
   );
 }
 
-export function Readback({ slots, missing, say, micState, level, heard, live, onMic, onConfirm, budgetFlag }) {
+export function Readback({ slots, missing, say, micState, level, heard, live, onMic, onConfirm, budgetFlag, callMode, onCallMode }) {
   const show = (v) => (v == null ? null : String(v));
   const chips = [
     ['Service', show(slots.service), true],
@@ -81,6 +81,19 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
       {slots.later && <Banner tone="info">Next after this: {slots.later}</Banner>}
       {say && <p className="say">🔊 {say}</p>}
       <Heard heard={heard} live={live} />
+      <div className="mode" role="radiogroup" aria-label="How to call">
+        <span className="mode-label">How should I call?</span>
+        <div className="seg">
+          <button role="radio" aria-checked={callMode !== 'sequential'} onClick={() => onCallMode('parallel')}>
+            <b>All at once</b>
+            <small>Faster · one summary</small>
+          </button>
+          <button role="radio" aria-checked={callMode === 'sequential'} onClick={() => onCallMode('sequential')}>
+            <b>One by one</b>
+            <small>You decide after each call</small>
+          </button>
+        </div>
+      </div>
       <div className="row">
         <MicButton state={micState} onClick={onMic} size="small" />
         {micState === 'listening' && <Waveform level={level} />}
@@ -169,7 +182,7 @@ function LiveCallCard({ vendor, call, testMode, now }) {
   );
 }
 
-export function Calling({ vendors, calls, message, testMode, onStop }) {
+export function Calling({ vendors, calls, message, testMode, onStop, step, onBookStep, onNextStep, onFinishStep }) {
   const now = useNow();
   const callFor = (id) => calls.find((c) => c.vendorId === id && c.mode !== 'confirm') ?? { uiStatus: 'queued' };
   const done = vendors.filter((v) => callFor(v.id).done).length;
@@ -182,6 +195,20 @@ export function Calling({ vendors, calls, message, testMode, onStop }) {
       </div>
       {testMode && <Banner tone="warn">Test mode: calls go to your test phones, not the shops.</Banner>}
       {vendors.length > 0 && <p className="hint">{done} of {vendors.length} finished</p>}
+
+      {step && (
+        <article className="checkin" aria-live="polite">
+          <span className="checkin-k">Call {step.done} of {step.total} done</span>
+          <strong>{step.last.vendor.name}</strong>
+          <span className="checkin-price">{step.canBook ? step.last.priceText : 'No price given'}</span>
+          {step.last.quote?.catch && <span className="catch">⚠ {step.last.quote.catch}</span>}
+          <div className="checkin-btns">
+            {step.canBook && <button className="primary" onClick={onBookStep}>Book this</button>}
+            <button className="secondary" onClick={onNextStep}>Call next vendor</button>
+            <button className="link-button" onClick={onFinishStep}>Show all quotes</button>
+          </div>
+        </article>
+      )}
 
       {live.map((v) => (
         <LiveCallCard key={v.id} vendor={v} call={callFor(v.id)} testMode={testMode} now={now} />

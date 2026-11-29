@@ -7,7 +7,7 @@ import { createRequest, getRequest, publicRequest, findCallByExecution } from '.
 import { transcribe, speak } from './sarvam.js';
 import { understand } from './understand.js';
 import { reverseGeocode } from './places.js';
-import { startRequest, stopRequest, bookVendor, applyExecution, callMoreVendors } from './callManager.js';
+import { startRequest, stopRequest, bookVendor, applyExecution, callMoreVendors, nextVendor, finishEarly } from './callManager.js';
 import { startSampleRun, sampleBooking } from './sample.js';
 import { logEvent } from './log.js';
 
@@ -106,7 +106,7 @@ api.post(
   wrap(async (req, res) => {
     const request = loadRequest(req);
     if (request.status !== 'draft') return res.status(409).json({ error: `Request is already ${request.status}` });
-    logEvent('calling', { request: request.id, slots: request.slots });
+    logEvent('calling', { request: request.id, mode: request.callMode, slots: request.slots });
     const result = await startRequest(request);
     res.status(result.ok ? 200 : 422).json(result);
   }),
@@ -134,7 +134,7 @@ api.post(
   express.json(),
   wrap(async (req, res) => {
     const request = loadRequest(req);
-    if (request.status !== 'results') return res.status(409).json({ error: 'Results are not ready yet' });
+    if (!['results', 'waiting'].includes(request.status)) return res.status(409).json({ error: 'Results are not ready yet' });
     const vendorId = req.body?.vendorId;
     if (request.sample) sampleBooking(request, vendorId);
     else await bookVendor(request, vendorId);
@@ -152,6 +152,16 @@ api.post(
     res.status(result.ok ? 200 : 422).json(result);
   }),
 );
+
+api.post('/requests/:id/next', wrap(async (req, res) => {
+  const result = nextVendor(loadRequest(req));
+  res.status(result.ok ? 200 : 409).json(result);
+}));
+
+api.post('/requests/:id/finish', wrap(async (req, res) => {
+  const result = finishEarly(loadRequest(req));
+  res.status(result.ok ? 200 : 409).json(result);
+}));
 
 api.post('/sample', (req, res) => {
   const request = startSampleRun();

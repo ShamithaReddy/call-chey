@@ -81,7 +81,7 @@ const SYSTEM = `You understand short voice requests from people in Hyderabad who
 
 Return JSON:
 {
-  "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "more_vendors" | "other",
+  "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "more_vendors" | "show_results" | "other",
   "slotUpdates": {
     "service": short English name of the service only, e.g. "tent and catering". Never add veg/non-veg or numbers here,
     "category": one of ${CATEGORIES.join(', ')},
@@ -102,6 +102,7 @@ Rules:
 - A sentence that changes one detail ("no, 60 people") is "correction" with only that field.
 - In the results stage, "book the second one" / "rendo vaadini book chey" is "choose_vendor" with choiceIndex 2.
 - In the results stage, "call more", "try others", "inka call chey", "aur call karo" is "more_vendors".
+- In the step stage (after one call): "book them / book this" is "confirm"; "next", "call the next one", "inkokariki chey", "agla wala" is "more_vendors"; "show all", "enough", "results chupinchu", "bas" is "show_results".
 - If the app just asked a question (pendingQuestion), an answer to it is "correction" with that field filled, even a short one like "60" or "no budget".
 - "repu" = tomorrow, "sayantram" = evening, "mandiki" = for people, "kavali" = need, "lopu" = under/within.`;
 
@@ -109,6 +110,10 @@ function englishReply({ intent, stage, slots, choice, hasOptions }) {
   if (intent === 'unclear') return "It's a bit noisy. Can you say that again?";
   if (intent === 'stop') return 'Okay, I have stopped.';
   if (intent === 'more_vendors') return 'Okay, calling 3 more vendors.';
+  if (intent === 'book_current') return `${choice?.name ?? 'This vendor'}, ${choice?.priceText ?? ''}. Shall I call them to confirm the booking?`;
+  if (intent === 'next_vendor') return 'Okay, calling the next vendor.';
+  if (intent === 'show_results') return 'Okay, here are all the quotes so far.';
+  if (intent === 'step_unclear') return 'Should I book them, call the next vendor, or show all the quotes?';
   if (intent === 'greeting') return 'Hello! What do you need? For example, catering for 50 people tomorrow in Kukatpally.';
   if (intent === 'change_request') {
     return 'Okay, I will not call more. Tell me what to change, like the area, the time or the budget.';
@@ -210,6 +215,14 @@ export async function understand({ transcript, language, stage, slots, options =
     }
   }
 
+  // One-by-one mode, after a call: book this vendor, call the next one, or stop and show everything.
+  if (stage === 'step') {
+    const current = options[0];
+    if ((intent === 'confirm' || intent === 'choose_vendor') && current?.canBook) intent = 'book_current';
+    else if (intent === 'more_vendors' || intent === 'deny' || (intent === 'confirm' && !current?.canBook)) intent = 'next_vendor';
+    else if (intent !== 'show_results' && intent !== 'stop') intent = 'step_unclear';
+  }
+
   // No prices came back, so the question on screen was "Should I try 3 more?":
   // yes means call more, no means go back and change the request (never "which one to book?").
   if (stage === 'results' && options.length === 0) {
@@ -217,7 +230,7 @@ export async function understand({ transcript, language, stage, slots, options =
     else if (intent === 'deny' || intent === 'other') intent = 'change_request';
   }
 
-  const choice = choiceIndex ? options[choiceIndex - 1] : null;
+  const choice = choiceIndex ? options[choiceIndex - 1] : stage === 'step' ? options[0] : null;
   const sayEnglish = laterNote + englishReply({ intent, stage, slots: nextSlots, choice, hasOptions: options.length > 0 });
   const say = await translate(sayEnglish, language).catch(() => sayEnglish);
 

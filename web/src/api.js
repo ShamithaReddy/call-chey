@@ -43,6 +43,8 @@ export const api = {
   stop: (id) => postJson(`/api/requests/${id}/stop`),
   book: (id, vendorId) => postJson(`/api/requests/${id}/book`, { vendorId }),
   more: (id) => postJson(`/api/requests/${id}/more`),
+  next: (id) => postJson(`/api/requests/${id}/next`),
+  finish: (id) => postJson(`/api/requests/${id}/finish`),
   sample: () => postJson('/api/sample'),
   /** Fire-and-forget: tells the server about things only the phone sees. */
   log: (type, data = {}) => postJson('/api/log', { type, ...data }).catch(() => {}),

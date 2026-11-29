@@ -63,9 +63,10 @@ function activeCalls(request) {
 }
 
 function pump(request) {
-  if (request.status === 'stopped') return;
+  if (request.status === 'stopped' || request.waiting) return;
+  const limit = request.callMode === 'sequential' ? 1 : config.bolna.maxConcurrent;
   for (const call of request.calls) {
-    if (activeCalls(request) >= config.bolna.maxConcurrent) break;
+    if (activeCalls(request) >= limit) break;
     if (call.queued) {
       call.queued = false;
       placeCall(request, call);
@@ -214,15 +215,70 @@ function finishCall(request, call, uiStatus, error = null) {
   if (error) call.error = error;
   clearTimeout(call.timer);
   emitCall(request, call);
+  if (call.mode !== 'quote') return finishBooking(request, call);
+  const stillToCall = request.calls.some((c) => c.mode === 'quote' && c.queued);
+  if (request.callMode === 'sequential' && stillToCall && request.status === 'calling') return checkIn(request, call);
   pump(request);
-  if (call.mode === 'quote') checkAllDone(request);
-  else finishBooking(request, call);
+  checkAllDone(request);
+}
+
+/** One-by-one mode: after each call, tell the user what this vendor said and wait for "book" or "next". */
+async function checkIn(request, call) {
+  request.waiting = true;
+  request.status = 'waiting';
+  const vendor = request.vendors.find((v) => v.id === call.vendorId);
+  const quoteCalls = request.calls.filter((c) => c.mode === 'quote');
+  const done = quoteCalls.filter((c) => c.done && !c.queued).length;
+  const quoted = call.quote?.outcome === 'quoted' && call.quote.totalPrice;
+  const what = quoted
+    ? `${vendor.name} quoted ${priceText(call.quote)}${call.quote.catch ? `, but ${call.quote.catch}` : ''}.`
+    : `${vendor.name} did not give a price.`;
+  const english = `${what} ${quoted ? 'Should I book them, or call the next vendor?' : 'Should I call the next vendor?'}`;
+  const say = await translate(english, request.language).catch(() => english);
+  request.step = {
+    last: { vendor, quote: call.quote, uiStatus: call.uiStatus, priceText: priceText(call.quote), lines: call.lines ?? [] },
+    canBook: Boolean(quoted),
+    done,
+    total: quoteCalls.length,
+    say,
+    sayEnglish: english,
+  };
+  logEvent('check_in', { request: request.id, vendor: vendor.name, quoted: Boolean(quoted), done, total: quoteCalls.length });
+  emit(request.id, 'step', request.step);
+}
+
+export function nextVendor(request) {
+  if (request.status !== 'waiting') return { ok: false, message: 'Not waiting for you right now.' };
+  request.waiting = false;
+  request.status = 'calling';
+  request.step = null;
+  emit(request.id, 'status', { status: 'calling', message: 'Calling the next vendor' });
+  pump(request);
+  return { ok: true };
+}
+
+/** "Show me all": skip the vendors not called yet and summarise what we have. */
+export function finishEarly(request) {
+  if (request.status !== 'waiting') return { ok: false, message: 'Not waiting for you right now.' };
+  for (const c of request.calls) {
+    if (c.mode === 'quote' && c.queued) {
+      c.queued = false;
+      c.done = true;
+      c.uiStatus = 'skipped';
+      emitCall(request, c);
+    }
+  }
+  request.waiting = false;
+  request.status = 'calling';
+  request.step = null;
+  checkAllDone(request);
+  return { ok: true };
 }
 
 async function checkAllDone(request) {
   const quoteCalls = request.calls.filter((c) => c.mode === 'quote');
   if (request.status !== 'calling' || !quoteCalls.every((c) => c.done && !c.queued && c.uiStatus !== 'retrying')) return;
-  const entries = quoteCalls.map((c) => ({
+  const entries = quoteCalls.filter((c) => c.uiStatus !== 'skipped').map((c) => ({
     vendor: request.vendors.find((v) => v.id === c.vendorId),
     quote: c.quote,
     uiStatus: c.uiStatus,
@@ -308,8 +364,16 @@ export function stopRequest(request) {
 }
 
 export async function bookVendor(request, vendorId) {
+  const fromStep = request.step?.last?.vendor?.id === vendorId ? request.step.last : null;
   const entry = request.results?.ranked.find((e) => e.vendor.id === vendorId)
-    ?? request.results?.alternatives.find((e) => e.vendor.id === vendorId);
+    ?? request.results?.alternatives.find((e) => e.vendor.id === vendorId)
+    ?? fromStep;
+  if (fromStep) {
+    // Booking straight from a check-in: the other vendors won't be called.
+    for (const c of request.calls) if (c.mode === 'quote' && c.queued) Object.assign(c, { queued: false, done: true, uiStatus: 'skipped' });
+    request.waiting = false;
+    request.step = null;
+  }
   if (!entry) throw Object.assign(new Error('That vendor is not in the results'), { status: 400 });
   request.status = 'booking';
   const call = {

@@ -60,6 +60,7 @@ const STATUS_TEXT = {
   unavailable: 'Not available',
   declined: 'Declined',
   confirmed: 'Confirmed',
+  skipped: 'Not called',
   not_confirmed: 'Did not confirm',
 };
 
