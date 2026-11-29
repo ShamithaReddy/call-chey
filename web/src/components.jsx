@@ -61,6 +61,7 @@ const STATUS_TEXT = {
   declined: 'Declined',
   confirmed: 'Confirmed',
   skipped: 'Not called',
+  bad_line: 'Echo on the line',
   not_confirmed: 'Did not confirm',
 };
 

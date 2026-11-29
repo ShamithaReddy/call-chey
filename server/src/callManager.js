@@ -14,6 +14,7 @@ import { translate } from './understand.js';
 import { logEvent } from './log.js';
 
 const OUTCOME_TO_UI = {
+  bad_line: 'bad_line',
   no_response: 'no_answer',
   quoted: 'quoted',
   needs_user: 'needs_you',
@@ -163,6 +164,11 @@ export async function applyExecution(request, call, exec) {
   call.uiStatus = 'reading';
   await refreshConversation(call);
   emitCall(request, call);
+  if (looksLikeEcho(call.lines)) {
+    call.quote = { outcome: 'bad_line', totalPrice: null, includes: [], excludes: [], catch: 'Line was echoing (speakerphone?)', altOffer: null };
+    logEvent('echo_detected', { request: request.id, vendor: request.vendors.find((v) => v.id === call.vendorId)?.name });
+    return finishCall(request, call, 'bad_line', 'The line was echoing, so no real answer came through.');
+  }
   try {
     call.quote = await extractQuote({
       transcript: call.transcript,
@@ -183,6 +189,29 @@ export async function applyExecution(request, call, exec) {
     console.error('[calls] extract failed:', err.message);
     finishCall(request, call, 'no_price', 'Could not read the price from this call');
   }
+}
+
+function words(text) {
+  return String(text).toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').split(/\s+/).filter(Boolean);
+}
+
+/**
+ * Echo check: on a speakerphone (or two test phones side by side) Lakshmi hears her own voice
+ * and the "vendor" lines are copies of what she just said. If most vendor lines are, it's a bad line.
+ */
+export function looksLikeEcho(lines = []) {
+  const vendorLines = lines.filter((l) => l.who === 'vendor');
+  if (vendorLines.length < 2) return false;
+  let echoes = 0;
+  for (let i = 0; i < lines.length; i++) {
+    if (lines[i].who !== 'vendor') continue;
+    const prev = lines.slice(0, i).reverse().find((l) => l.who === 'lakshmi');
+    if (!prev) continue;
+    const said = new Set(words(prev.text));
+    const heard = words(lines[i].text);
+    if (heard.length && heard.filter((w) => said.has(w)).length / heard.length >= 0.6) echoes += 1;
+  }
+  return echoes / vendorLines.length >= 0.6;
 }
 
 /** Pulls the latest turns; returns true if there is something new to show. */

@@ -2,7 +2,7 @@
 import { chatJson } from './llm.js';
 import { findAmounts } from './numbers.js';
 
-const OUTCOMES = ['no_response', 'quoted', 'no_fixed_price', 'unavailable', 'needs_user', 'declined', 'alt_offer', 'confirmed', 'not_confirmed'];
+const OUTCOMES = ['bad_line', 'no_response', 'quoted', 'no_fixed_price', 'unavailable', 'needs_user', 'declined', 'alt_offer', 'confirmed', 'not_confirmed'];
 
 const SYSTEM = `You read a phone call transcript between an AI assistant ("assistant") and a local vendor ("user")
 in Hyderabad. The vendor may speak Telugu, Hindi, Urdu or English. Extract what the vendor offered.
