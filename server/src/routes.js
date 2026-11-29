@@ -9,6 +9,7 @@ import { understand } from './understand.js';
 import { reverseGeocode } from './places.js';
 import { startRequest, stopRequest, bookVendor, applyExecution } from './callManager.js';
 import { startSampleRun, sampleBooking } from './sample.js';
+import { logEvent } from './log.js';
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 export const api = express.Router();
@@ -29,8 +30,10 @@ api.post(
   '/understand',
   upload.single('audio'),
   wrap(async (req, res) => {
+    const started = Date.now();
     const state = JSON.parse(req.body.state ?? '{}');
     let transcript = (req.body.text ?? '').trim();
+    const typed = Boolean(transcript) && !req.file;
     let language = state.language ?? 'en-IN';
     if (req.file) {
       const heard = await transcribe(req.file.buffer, req.file.mimetype);
@@ -46,6 +49,18 @@ api.post(
       slots: state.slots ?? {},
       options: state.options ?? [],
       duringPlayback: Boolean(state.duringPlayback),
+    });
+    logEvent('turn', {
+      stage: state.stage ?? 'home',
+      input: typed ? 'typed' : 'voice',
+      duringPlayback: Boolean(state.duringPlayback),
+      heard: result.transcript,
+      language: result.language,
+      intent: result.intent,
+      missing: result.missing,
+      slots: result.slots,
+      reply: result.sayEnglish,
+      ms: Date.now() - started,
     });
     res.json(result);
   }),
@@ -89,6 +104,7 @@ api.post(
   wrap(async (req, res) => {
     const request = loadRequest(req);
     if (request.status !== 'draft') return res.status(409).json({ error: `Request is already ${request.status}` });
+    logEvent('calling', { request: request.id, slots: request.slots });
     const result = await startRequest(request);
     res.status(result.ok ? 200 : 422).json(result);
   }),
@@ -139,9 +155,17 @@ api.post(
   }),
 );
 
+// The phone reports things only it can see (mic denied, playback blocked, user tapped Stop...).
+api.post('/log', express.json({ limit: '20kb' }), (req, res) => {
+  const { type, ...data } = req.body ?? {};
+  logEvent(`app:${String(type ?? 'event').slice(0, 40)}`, data);
+  res.json({ ok: true });
+});
+
 // Errors -> JSON. Missing keys become a friendly "key not set".
 // eslint-disable-next-line no-unused-vars
 api.use((err, req, res, next) => {
+  logEvent('error', { path: req.path, message: err.message, key: err.key });
   if (err.key) return res.status(503).json({ error: 'key_not_set', key: err.key, message: `${err.key} is not set` });
   console.error('[api]', err.message);
   res.status(err.status ?? 500).json({ error: err.message ?? 'Something went wrong' });

@@ -6,10 +6,19 @@ import { api } from './api.js';
 import { Mic, watchForBargeIn } from './voice/recorder.js';
 import { Player } from './voice/player.js';
 import { startCaptions } from './voice/captions.js';
-import { Banner } from './components.jsx';
+import { Banner, Controls, TypeBox } from './components.jsx';
 import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.jsx';
 
 const INTRO_TE = 'నేను మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు చెప్పకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
+const SETTINGS_KEY = 'cc_settings';
+const DEFAULT_SETTINGS = { voice: true, handsFree: true, typing: false };
+function loadSettings() {
+  try {
+    return { ...DEFAULT_SETTINGS, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') };
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
 // Browser live captions fight MediaRecorder for the mic on Android, so they're desktop-only.
 const CAPTIONS_OK = !/Android/i.test(navigator.userAgent);
 
@@ -54,7 +63,23 @@ export default function App() {
   const [results, setResults, resultsRef] = useStateRef(null);
   const [booking, setBooking] = useState(null);
   const [sample, setSample, sampleRef] = useStateRef(false);
+  const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
   const statusRef = useRef(null);
+
+  // Voice on/off (the app speaking), hands-free on/off (mic opens by itself after a question),
+  // and type instead (for a noisy place, a meeting, or anyone who can't speak right now).
+  function toggleSetting(key) {
+    const next = { ...settingsRef.current, [key]: !settingsRef.current[key] };
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+    } catch {
+      /* private mode: setting lasts for this visit only */
+    }
+    if (key === 'voice' && !next.voice) player.current.stop();
+    if ((key === 'handsFree' && !next.handsFree) || (key === 'typing' && next.typing)) mic.current.stop();
+    api.log('setting', { [key]: next[key] });
+  }
 
   useEffect(() => {
     api.status().then((s) => {
@@ -75,7 +100,8 @@ export default function App() {
     try {
       await mic.current.init();
     } catch (e) {
-      setError(e.name === 'NotAllowedError' ? 'Please allow the microphone to talk to Call Chey.' : e.message);
+      setError(e.name === 'NotAllowedError' ? 'Please allow the microphone to talk to Call Chey, or turn on Type.' : e.message);
+      api.log('mic_error', { name: e.name, message: e.message });
       return false;
     }
     navigator.geolocation?.getCurrentPosition(
@@ -118,6 +144,13 @@ export default function App() {
       return;
     }
     if (listenAfter) lastQuestion.current = text;
+    const autoListen = listenAfter && settingsRef.current.handsFree && !settingsRef.current.typing;
+    if (!settingsRef.current.voice) {
+      // App voice is off: the reply is shown on screen only.
+      if (autoListen) return turn();
+      setMicState('idle');
+      return;
+    }
     setMicState('speaking');
     let blob;
     try {
@@ -133,6 +166,7 @@ export default function App() {
     const arm = () => {
       stopWatch = watchForBargeIn(mic.current, async () => {
         interrupted = true;
+        api.log('barge_in', { stage: stageRef.current });
         player.current.pause();
         const handled = await onBargeIn();
         if (handled === 'resume') {
@@ -147,7 +181,7 @@ export default function App() {
     const how = await player.current.play(blob);
     stopWatch();
     if (interrupted || how === 'stopped') return;
-    if (listenAfter) await turn();
+    if (autoListen) await turn();
     else setMicState('idle');
   }
 
@@ -183,6 +217,7 @@ export default function App() {
   async function turn() {
     const { blob } = await listen();
     if (!blob) {
+      api.log('no_speech', { stage: stageRef.current, repeated: repeats.current });
       // 8 s of silence: repeat the question once, slower; then wait for a tap.
       if (lastQuestion.current && repeats.current < 1) {
         repeats.current += 1;
@@ -322,6 +357,7 @@ export default function App() {
   }
 
   function stopEverything(text) {
+    api.log('stop', { stage: stageRef.current, by: text ? 'voice' : 'button' });
     player.current.stop();
     mic.current.stop();
     if (stageRef.current === 'calling' && requestId.current) {
@@ -330,6 +366,27 @@ export default function App() {
     }
     setMicState('idle');
     if (text) setSay(text);
+  }
+
+  // ---------- typing instead of talking ----------
+
+  async function onType(text) {
+    const clean = text.trim();
+    if (!clean) return;
+    setError('');
+    if (!statusRef.current?.voiceReady) {
+      setError('SARVAM_API_KEY is not set on the server. You can watch the sample run instead.');
+      return;
+    }
+    player.current.stop();
+    setMicState('thinking');
+    try {
+      const r = await api.understand(null, conversationState(), clean);
+      await handleResult(r);
+    } catch (e) {
+      showError(e);
+      setMicState('idle');
+    }
   }
 
   // ---------- buttons ----------
@@ -414,6 +471,7 @@ export default function App() {
         <button className="brand" onClick={reset}>Call Chey</button>
         {sample && <span className="badge">Sample run · example data, not live</span>}
       </header>
+      <Controls settings={settings} onToggle={toggleSetting} />
 
       {status && !status.voiceReady && !sample && <Banner tone="warn">Voice is off: key not set (SARVAM_API_KEY).</Banner>}
       {status && status.voiceReady && !status.callsReady && !sample && (
@@ -449,6 +507,9 @@ export default function App() {
         />
       )}
       {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} />}
+      {settings.typing && ['home', 'readback', 'results', 'confirm'].includes(stage) && (
+        <TypeBox busy={micState === 'thinking'} onSend={onType} />
+      )}
     </main>
   );
 }

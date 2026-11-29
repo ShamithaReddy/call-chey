@@ -20,9 +20,10 @@ const postJson = (url, data) =>
 export const api = {
   status: () => fetch('/api/status').then(handle),
 
-  understand(audioBlob, state) {
+  understand(audioBlob, state, text) {
     const form = new FormData();
     if (audioBlob) form.append('audio', audioBlob, 'speech.webm');
+    if (text) form.append('text', text);
     form.append('state', JSON.stringify(state));
     return fetch('/api/understand', { method: 'POST', body: form }).then(handle);
   },
@@ -42,6 +43,8 @@ export const api = {
   stop: (id) => postJson(`/api/requests/${id}/stop`),
   book: (id, vendorId) => postJson(`/api/requests/${id}/book`, { vendorId }),
   sample: () => postJson('/api/sample'),
+  /** Fire-and-forget: tells the server about things only the phone sees. */
+  log: (type, data = {}) => postJson('/api/log', { type, ...data }).catch(() => {}),
 
   /** Live updates for one request. Returns a function that closes the stream. */
   events(id, handlers) {

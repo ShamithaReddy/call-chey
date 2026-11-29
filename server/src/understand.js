@@ -32,9 +32,9 @@ Return JSON:
 {
   "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "other",
   "slotUpdates": {
-    "service": short English name of the service, e.g. "tent and veg catering",
+    "service": short English name of the service only, e.g. "tent and catering". Never add veg/non-veg or numbers here,
     "category": one of ${CATEGORIES.join(', ')},
-    "when": when they need it, in English as they said it, e.g. "tomorrow evening, ready by 6 pm",
+    "when": when they need it, translated to English, e.g. "tomorrow evening, ready by 6 pm" (repu = tomorrow, ellundi = day after tomorrow, kal = tomorrow/yesterday by context, parson = day after tomorrow, sayantram/shaam = evening, raatri/raat = night, podduna/subah = morning),
     "area": locality name, e.g. "Kukatpally",
     "destination": only for tempo/moving,
     "headcount": integer number of people,
@@ -46,7 +46,7 @@ Return JSON:
   "choiceIndex": 1-based number of the vendor they picked, or null
 }
 Rules:
-- Only include slotUpdates fields the user actually said in THIS sentence.
+- Only include slotUpdates fields the user actually said in THIS sentence. Never guess: if they didn't say veg or non-veg, leave "food" out.
 - "confirm" = yes / avunu / haan / sare / start / go ahead / book it. "deny" = no / kaadu / nahi without new details.
 - A sentence that changes one detail ("no, 60 people") is "correction" with only that field.
 - In the results stage, "book the second one" / "rendo vaadini book chey" is "choose_vendor" with choiceIndex 2.

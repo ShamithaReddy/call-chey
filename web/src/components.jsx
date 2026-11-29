@@ -1,5 +1,5 @@
 // Small shared UI pieces.
-import React from 'react';
+import React, { useState } from 'react';
 
 export function MicButton({ state, onClick, disabled, size = 'big' }) {
   const label = { idle: 'Tap to talk', listening: 'Listening… tap to stop', thinking: 'Thinking…', speaking: 'Speaking… talk to interrupt' }[state];
@@ -78,4 +78,52 @@ export function VendorMeta({ vendor }) {
 
 export function rupees(n) {
   return n == null ? '' : `₹${Number(n).toLocaleString('en-IN')}`;
+}
+
+/** Three toggles at the top of every screen. */
+export function Controls({ settings, onToggle }) {
+  const items = [
+    { key: 'voice', on: '🔊 Voice on', off: '🔇 Voice off', hint: 'The app speaks its replies' },
+    { key: 'handsFree', on: '🎙 Hands-free', off: '✋ Tap to talk', hint: 'Mic opens by itself after a question' },
+    { key: 'typing', on: '⌨️ Typing', off: '⌨️ Type', hint: 'Type instead of speaking' },
+  ];
+  return (
+    <div className="controls" role="group" aria-label="Voice settings">
+      {items.map((it) => (
+        <button
+          key={it.key}
+          className={`toggle ${settings[it.key] ? 'toggle-on' : ''}`}
+          aria-pressed={Boolean(settings[it.key])}
+          title={it.hint}
+          onClick={() => onToggle(it.key)}
+        >
+          {settings[it.key] ? it.on : it.off}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Text box for when speaking isn't possible. Same flow, same server, just typed. */
+export function TypeBox({ onSend, busy }) {
+  const [text, setText] = useState('');
+  return (
+    <form
+      className="typebox"
+      onSubmit={(e) => {
+        e.preventDefault();
+        onSend(text);
+        setText('');
+      }}
+    >
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="Type here, e.g. catering for 50 tomorrow in Kukatpally"
+        aria-label="Type your message"
+        disabled={busy}
+      />
+      <button className="primary" type="submit" disabled={busy || !text.trim()}>Send</button>
+    </form>
+  );
 }

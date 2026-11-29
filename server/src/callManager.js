@@ -10,6 +10,7 @@ import { rankResults, priceText } from './rank.js';
 import { planCalls, markCalled } from './rules.js';
 import { requirementText, searchQuery } from './slots.js';
 import { translate } from './understand.js';
+import { logEvent } from './log.js';
 
 const OUTCOME_TO_UI = {
   quoted: 'quoted',
@@ -41,11 +42,16 @@ function userDataFor(request, vendor, mode, agreedPrice = '') {
 }
 
 function publicCall(call) {
-  const { timer, pollErrors, live, ...rest } = call;
+  const { timer, pollErrors, live, loggedStatus, ...rest } = call;
   return rest;
 }
 
 function emitCall(request, call) {
+  if (call.loggedStatus !== call.uiStatus) {
+    call.loggedStatus = call.uiStatus;
+    const vendor = request.vendors.find((v) => v.id === call.vendorId);
+    logEvent('call', { request: request.id, vendor: vendor?.name, mode: call.mode, status: call.uiStatus, attempt: call.attempts, error: call.error });
+  }
   emit(request.id, 'call', publicCall(call));
 }
 
@@ -194,6 +200,11 @@ async function checkAllDone(request) {
     sayEnglish: summary,
   };
   request.status = 'results';
+  logEvent('results', {
+    request: request.id,
+    quotes: quoteCalls.map((c) => ({ vendor: request.vendors.find((v) => v.id === c.vendorId)?.name, status: c.uiStatus, quote: c.quote })),
+    summary: summary,
+  });
   emit(request.id, 'results', request.results);
 }
 

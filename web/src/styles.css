@@ -133,3 +133,16 @@ h2 { font-size: 24px; margin: 8px 0 0; }
 .catch { color: var(--warn-ink); background: var(--warn-bg); border-radius: 8px; padding: 2px 8px; align-self: flex-start; font-size: 15px; }
 .others p { margin: 4px 0; font-size: 15px; }
 .error-text { color: var(--error-ink); font-size: 14px; }
+
+.controls { display: flex; gap: 6px; flex-wrap: wrap; margin: -4px 0 8px; }
+.toggle {
+  border: 1px solid var(--line); background: var(--surface); color: var(--muted);
+  border-radius: 999px; padding: 6px 12px; font-size: 14px; min-height: 36px; cursor: pointer;
+}
+.toggle-on { color: var(--brand); border-color: var(--brand); font-weight: 600; }
+.typebox { position: sticky; bottom: 0; display: flex; gap: 8px; padding: 10px 0 4px; background: var(--bg); margin-top: 14px; }
+.typebox input {
+  flex: 1; min-width: 0; font: inherit; font-size: 16px; padding: 12px 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink);
+}
+.typebox .primary { flex: none; }
