@@ -11,7 +11,10 @@ import { Shell, useFramed } from './Shell.jsx';
 import { Panel } from './Panel.jsx';
 import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.jsx';
 
-const INTRO_TE = 'నేను మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు చెప్పకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
+// First visit: who we are and the promise. Every later conversation: a short greeting.
+const INTRO_TE = 'నమస్కారం, నేను Call Chey. మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు ఒప్పుకోకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
+const GREET_TE = 'నమస్కారం! మీకు ఏ సర్వీస్ కావాలో చెప్పండి.';
+const TILE_TE = 'సరే. ఎప్పుడు, ఏ ఏరియాలో కావాలో చెప్పండి.';
 const SETTINGS_KEY = 'cc_settings';
 const DEFAULT_SETTINGS = { voice: true, handsFree: true, typing: false, callMode: 'parallel' };
 function loadSettings() {
@@ -47,6 +50,8 @@ export default function App() {
   // Bumped whenever the user stops the conversation, so any listen/speak already in flight
   // is ignored instead of carrying on by itself.
   const session = useRef(0);
+  const greeted = useRef(false); // a conversation opens with a spoken greeting, once
+  const greetAudio = useRef({}); // preloaded so the greeting plays the moment the mic is tapped
 
   const [status, setStatus] = useState(null);
   const [stage, setStage, stageRef] = useStateRef('home');
@@ -130,6 +135,11 @@ export default function App() {
     api.status().then((s) => {
       statusRef.current = s;
       setStatus(s);
+      if (s.voiceReady) {
+        for (const text of [INTRO_TE, GREET_TE, TILE_TE]) {
+          api.speak(text, 'te-IN').then((b) => { greetAudio.current[text] = b; }).catch(() => {});
+        }
+      }
       // /?sample opens the sample run straight away (handy for judges without keys).
       if (new URLSearchParams(window.location.search).has('sample')) onSample();
     }).catch(() => setError('Cannot reach the Call Chey server.'));
@@ -185,7 +195,7 @@ export default function App() {
 
   // ---------- speaking (with barge-in) ----------
 
-  async function speak(text, { pace = 1, listenAfter = false, language } = {}) {
+  async function speak(text, { pace = 1, listenAfter = false, language, preloaded } = {}) {
     if (!text) return;
     const my = session.current;
     setSay(text);
@@ -204,7 +214,7 @@ export default function App() {
     setMicState('speaking');
     let blob;
     try {
-      blob = await api.speak(text, language ?? languageRef.current, pace);
+      blob = preloaded ?? (await api.speak(text, language ?? languageRef.current, pace));
       if (my !== session.current) return;
     } catch (e) {
       setError(e.key ? `Voice is off: ${e.key} is not set.` : `Could not speak: ${e.message}`);
@@ -576,16 +586,33 @@ export default function App() {
       return;
     }
     if (!(await ensureMic())) return;
-    if (!localStorage.getItem('cc_intro')) {
-      localStorage.setItem('cc_intro', '1');
-      return speak(INTRO_TE, { listenAfter: true, language: 'te-IN' });
+    if (stageRef.current === 'home' && !greeted.current) {
+      greeted.current = true;
+      let firstVisit = false;
+      try {
+        firstVisit = !localStorage.getItem('cc_intro');
+        localStorage.setItem('cc_intro', '1');
+      } catch {
+        /* private mode */
+      }
+      const text = firstVisit ? INTRO_TE : GREET_TE;
+      setLanguage('te-IN');
+      return speak(text, { listenAfter: true, language: 'te-IN', preloaded: greetAudio.current[text] });
     }
     return turn();
   }
 
-  function onTile(tile) {
+  async function onTile(tile) {
+    setError('');
     setSlots({ service: tile.service, category: tile.category });
-    onMic();
+    greeted.current = true; // the tile already says what they need, so ask for the details instead of greeting
+    if (!statusRef.current?.voiceReady) {
+      setError('Voice is off: SARVAM_API_KEY is not set on the server. You can watch the sample run instead.');
+      return;
+    }
+    if (!(await ensureMic())) return;
+    setLanguage('te-IN');
+    speak(TILE_TE, { listenAfter: true, language: 'te-IN', preloaded: greetAudio.current[TILE_TE] });
   }
 
   function onChoose(vendorId) {
@@ -644,6 +671,7 @@ export default function App() {
     setHeard('');
     setSample(false);
     setTurns([]);
+    greeted.current = false;
     setStage('home');
     setMicState('idle');
   }
