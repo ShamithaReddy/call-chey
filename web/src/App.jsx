@@ -7,6 +7,8 @@ import { Mic, watchForBargeIn } from './voice/recorder.js';
 import { Player } from './voice/player.js';
 import { startCaptions } from './voice/captions.js';
 import { Banner, Controls, TypeBox } from './components.jsx';
+import { Shell, useFramed } from './Shell.jsx';
+import { Panel } from './Panel.jsx';
 import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.jsx';
 
 const INTRO_TE = 'నేను మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు చెప్పకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
@@ -69,6 +71,8 @@ export default function App() {
   const [sample, setSample, sampleRef] = useStateRef(false);
   const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
   const [toast, setToast] = useState(null);
+  const [turns, setTurns] = useState([]); // what the user said and how it was understood (demo panel)
+  const framed = useFramed();
   const notified = useRef(new Set());
 
   // Green banner in the app + vibration + a phone notification if the app is in the background.
@@ -313,12 +317,18 @@ export default function App() {
   }
 
   async function handleResult(r) {
+    setTurns((t) => [...t.slice(-11), { heard: r.transcript, intent: r.intent, language: r.language }]);
     setHeard(r.transcript ?? '');
     setLive('');
     if (r.language) setLanguage(r.language);
     setError('');
 
     if (r.intent === 'stop') return stopEverything(r.say);
+    if (r.intent === 'wait') {
+      // Pause: say "sure" and stop listening; the user taps the mic to carry on. Nothing is lost.
+      api.log('wait', { stage: stageRef.current });
+      return speak(r.say);
+    }
     if (r.intent === 'unclear') {
       unclear.current += 1;
       if (unclear.current <= 2) return speak(r.say, { listenAfter: true });
@@ -633,6 +643,7 @@ export default function App() {
     setSay('');
     setHeard('');
     setSample(false);
+    setTurns([]);
     setStage('home');
     setMicState('idle');
   }
@@ -640,15 +651,41 @@ export default function App() {
   // ---------- render ----------
 
   const voiceProps = { micState, level, heard, live, onMic };
+  const panel = (
+    <Panel
+      stage={stage}
+      status={status}
+      sample={sample}
+      testMode={testMode}
+      slots={slots}
+      missing={missing}
+      turns={turns}
+      vendors={vendors}
+      calls={calls}
+      results={results}
+      step={step}
+      callMode={settings.callMode}
+      onSample={() => {
+        reset();
+        onSample();
+      }}
+      onReset={reset}
+    />
+  );
+
   return (
-    <main className="app">
+    <Shell framed={framed} panel={panel}>
+    <main className={`app ${framed ? 'app-framed' : ''}`}>
       <header className="top">
         <button className="brand" onClick={reset}>Call Chey</button>
-        {sample && <span className="badge">Sample run · example data, not live</span>}
+        {sample && <span className="badge">{framed ? 'Sample run' : 'Sample run · example data, not live'}</span>}
       </header>
       <Controls settings={settings} onToggle={toggleSetting} />
       {toast && (
         <div className="toast" role="status">
+          <span className="toast-app">
+            <img src="/icon.svg" alt="" /> Call Chey · now
+          </span>
           <strong>{toast.title}</strong>
           <span>{toast.body}</span>
         </div>
@@ -721,5 +758,6 @@ export default function App() {
         <TypeBox busy={micState === 'thinking'} onSend={onType} />
       )}
     </main>
+    </Shell>
   );
 }

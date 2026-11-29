@@ -4,7 +4,9 @@ import { chatJson, chatText } from './llm.js';
 import { parseAmount } from './numbers.js';
 import { CATEGORIES, inferCategory, mergeSlots, missingFields, nextQuestion, readBackText } from './slots.js';
 
-const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'cancel', 'band karo'];
+const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'cancel', 'band karo', 'ఆపు', 'ఆపండి', 'बंद करो'];
+// "Wait" pauses the conversation (nothing is lost); "stop" ends it.
+const WAIT = /\b(wait|hold on|one (min|minute|sec|second)|just a (min|minute|sec|second)|ek minute|ek min|ruko|rukiye|ruk jao|aagu|aagandi|agu|oka nimisham|okka nimisham|undandi)\b|ఒక్క నిమిషం|ఒక నిమిషం|ఆగు|ఆగండి|ఉండండి|एक मिनट|एक minute|रुको|रुकिए|ज़रा रुको/i;
 const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'achha', 'avunu', 'sare', 'sari', 'ji', 'yes yes'];
 
 const NO_BUDGET = /no budget|not fixed|any (price|budget)|budget (ledu|nahi|nahin|ledhu)|koi budget nahi|you decide|meeru cheppandi|aap batao|ఏదైనా|బడ్జెట్ లేదు|कोई बजट नहीं/i;
@@ -63,7 +65,7 @@ function guardUpdates(updates, transcript, pendingField, slots) {
 const LANGUAGE_NAMES = { 'te-IN': 'Telugu', 'hi-IN': 'Hindi', 'en-IN': 'English' };
 
 function normalise(text) {
-  return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+  return text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
 }
 
 /** Cheap checks that don't need the LLM. Returns an intent or null. */
@@ -73,6 +75,7 @@ export function quickIntent(transcript, { duringPlayback = false } = {}) {
   const words = t.split(' ');
   if (words.length <= 3 && STOP_WORDS.some((w) => t === w || t.startsWith(`${w} `) || t.endsWith(` ${w}`))) return 'stop';
   if (duringPlayback && words.length <= 2 && words.every((w) => BACKCHANNELS.includes(w))) return 'backchannel';
+  if (words.length <= 5 && WAIT.test(transcript)) return 'wait';
   return null;
 }
 
@@ -109,6 +112,7 @@ Rules:
 function englishReply({ intent, stage, slots, choice, hasOptions }) {
   if (intent === 'unclear') return "It's a bit noisy. Can you say that again?";
   if (intent === 'stop') return 'Okay, I have stopped.';
+  if (intent === 'wait') return "Sure, I'll wait. Tap the mic when you're ready.";
   if (intent === 'more_vendors') return 'Okay, calling 3 more vendors.';
   if (intent === 'book_current') return `${choice?.name ?? 'This vendor'}, ${choice?.priceText ?? ''}. Shall I call them to confirm the booking?`;
   if (intent === 'next_vendor') return 'Okay, calling the next vendor.';
@@ -169,6 +173,12 @@ export async function understand({ transcript, language, stage, slots, options =
   let choiceIndex = null;
   let budgetFlag = false;
   let laterNote = '';
+
+  if (intent === 'wait') {
+    const sayEnglish = englishReply({ intent, stage, slots: nextSlots });
+    const say = await translate(sayEnglish, language).catch(() => sayEnglish);
+    return { intent, transcript, language, slots: nextSlots, missing: missingFields(nextSlots), say, sayEnglish };
+  }
 
   if (intent === 'backchannel') {
     return { intent, transcript, language, slots: nextSlots, missing: missingFields(nextSlots), say: '', sayEnglish: '' };
