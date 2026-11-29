@@ -347,7 +347,7 @@ export function Summary({ booking, slots, onNew, onLater }) {
         <p>{slots.service}, {slots.when}, {slots.area}</p>
         <a className="secondary" href={`tel:${booking.vendor.phone}`}><Icon name="phone" /> {booking.vendor.phone}</a>
       </article>
-      {booking.say && <p className="say">🔊 {booking.say}</p>}
+      {booking.say && <p className="say">{booking.say}</p>}
       {ok && (
         <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           Share on WhatsApp

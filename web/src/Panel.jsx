@@ -37,7 +37,7 @@ function Card({ title, children, className = '' }) {
   );
 }
 
-export function Panel({ stage, status, sample, testMode, slots, missing, turns, vendors, calls, results, step, callMode, onSample, onReset }) {
+export function Panel({ stage, status, sample, testMode, slots, missing, turns, vendors, calls, results, step, callMode, onSample, onReset, demo, onExitDemo, onDemoNext, onDemoBack, onDemoJump, onDemoMode }) {
   const [label, note] = STAGES[stage] ?? STAGES.home;
   const quoteCalls = (calls ?? []).filter((c) => c.mode !== 'confirm');
   return (
@@ -53,23 +53,26 @@ export function Panel({ stage, status, sample, testMode, slots, missing, turns, 
         </div>
       </Card>
 
-      <Card title="On screen now">
-        <ol className="flow">
-          {ORDER.map((k) => (
-            <li key={k} className={k === stage ? 'on' : ORDER.indexOf(k) < ORDER.indexOf(stage) ? 'done' : ''}>
-              {STAGES[k][0]}
-            </li>
-          ))}
-        </ol>
-        <p className="now-name">{label}</p>
-        <p className="now-note">{note}</p>
-        <p className="now-note muted">Calling mode: <b>{callMode === 'sequential' ? 'One by one' : 'All at once'}</b></p>
-        <div className="prow-btns">
-          <button className="pbtn dark" onClick={onSample}>Sample run</button>
-          <button className="pbtn" onClick={onReset}>Start over</button>
-        </div>
-        {sample && <p className="p-flag">Sample run · example data, not live</p>}
-      </Card>
+      {demo ? (
+        <DemoCards demo={demo} onNext={onDemoNext} onBack={onDemoBack} onJump={onDemoJump} onMode={onDemoMode} onReset={onReset} onExit={onExitDemo} />
+      ) : (
+        <Card title="On screen now">
+          <ol className="flow">
+            {ORDER.map((k) => (
+              <li key={k} className={k === stage ? 'on' : ORDER.indexOf(k) < ORDER.indexOf(stage) ? 'done' : ''}>
+                {STAGES[k][0]}
+              </li>
+            ))}
+          </ol>
+          <p className="now-name">{label}</p>
+          <p className="now-note">{note}</p>
+          <p className="now-note muted">Calling mode: <b>{callMode === 'sequential' ? 'One by one' : 'All at once'}</b></p>
+          <div className="prow-btns">
+            <button className="pbtn dark" onClick={onSample}>Try the sample run</button>
+            <button className="pbtn" onClick={onReset}>Start over</button>
+          </div>
+        </Card>
+      )}
 
       <Card title="What the app understood">
         <div className="pfields">
@@ -143,6 +146,50 @@ export function Panel({ stage, status, sample, testMode, slots, missing, turns, 
           <li>Lakshmi tells every vendor she is an assistant, never agrees to a payment, and bargains once at most.</li>
           <li>On a real phone the app opens full screen; this frame is only for the demo.</li>
         </ul>
+      </Card>
+    </>
+  );
+}
+
+/** Sample run controls, in the same spirit as a design review panel: what's on screen, what to try, jump anywhere. */
+function DemoCards({ demo, onNext, onBack, onJump, onMode, onReset, onExit }) {
+  const frame = demo.frames[demo.idx];
+  const last = demo.idx === demo.frames.length - 1;
+  return (
+    <>
+      <Card title="On screen now" className="now">
+        <p className="now-name">{frame.name}</p>
+        <span className="tag">Sample run · example data, not live</span>
+        <p className="now-note">{frame.note}</p>
+        <p className="x-try"><b>Try:</b> {frame.tip}</p>
+        <div className="prow-btns">
+          <button className="pbtn" onClick={onBack} disabled={demo.idx === 0}>← Back</button>
+          <button className="pbtn dark" onClick={onNext} disabled={last}>Next step →</button>
+        </div>
+        <p className="p-step">Step {demo.idx + 1} of {demo.frames.length}</p>
+      </Card>
+
+      <Card title="Jump to a state">
+        <div className="jumps">
+          {demo.frames.map((f, i) => (
+            <button key={f.id} aria-current={i === demo.idx} onClick={() => onJump(f.id)}>
+              <span className="jdot" />
+              {f.label}
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Card title="Try a scenario">
+        <span className="ctrl-label">Calling mode</span>
+        <div className="pseg">
+          <button aria-pressed={demo.mode !== 'sequential'} onClick={() => onMode('parallel')}>All at once</button>
+          <button aria-pressed={demo.mode === 'sequential'} onClick={() => onMode('sequential')}>One by one</button>
+        </div>
+        <div className="prow-btns">
+          <button className="pbtn" onClick={onReset}>Start over</button>
+          <button className="pbtn" onClick={onExit}>Leave sample run</button>
+        </div>
       </Card>
     </>
   );

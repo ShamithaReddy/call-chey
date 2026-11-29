@@ -347,3 +347,20 @@ h1 .bi { font-size: 18px; }
 .toggle-on { color: var(--brand); border-color: var(--brand); }
 .done-banner { display: flex; align-items: center; gap: 8px; color: var(--ok); }
 .done-banner .icon { width: 26px; height: 26px; }
+
+/* ---------- Sample run controls (panel) ---------- */
+.tag { display: inline-block; margin-top: 6px; font-size: 11px; font-weight: 700; letter-spacing: .03em; padding: 3px 8px; border-radius: 6px; background: #FDF3DF; color: #6E4600; }
+.x-try { margin: 12px 0 0; padding: 10px 12px; border-radius: 12px; background: #E8EDF7; color: #1D3C78; font-size: 14px; line-height: 1.4; }
+.x-try b { font-weight: 800; }
+.p-step { margin: 8px 0 0; font-size: 12px; color: #8a8d88; }
+.pbtn:disabled { opacity: .4; cursor: default; }
+.jumps { display: flex; flex-wrap: wrap; gap: 6px; }
+.jumps button { height: 32px; padding: 0 12px 0 10px; border-radius: 16px; border: 0; background: #F1F2EF; font: 500 13px 'Noto Sans', sans-serif; color: #222; display: inline-flex; align-items: center; gap: 7px; cursor: pointer; }
+.jumps button:hover { background: #E7E9E4; }
+.jumps button[aria-current='true'] { background: #1D3C78; color: #fff; }
+.jdot { width: 7px; height: 7px; border-radius: 50%; background: #C9CCC6; }
+.jumps button[aria-current='true'] .jdot { background: #E3A447; }
+.ctrl-label { display: block; font-size: 13px; color: #625E56; font-weight: 600; margin-bottom: 6px; }
+.pseg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: #F1F2EF; }
+.pseg button { height: 32px; padding: 0 14px; border-radius: 9px; border: 0; background: transparent; font: 600 13px 'Noto Sans', sans-serif; color: #444; cursor: pointer; }
+.pseg button[aria-pressed='true'] { background: #fff; color: #1D3C78; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }

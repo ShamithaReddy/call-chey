@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 
 export function MicButton({ state, onClick, disabled, size = 'big' }) {
-  const label = { idle: 'Tap to talk', listening: 'Listening… tap to stop', thinking: 'Thinking…', speaking: 'Speaking… talk to interrupt' }[state];
+  const label = { idle: 'Tap to talk', listening: 'Listening… tap when done', thinking: 'Thinking…', speaking: 'Speaking… tap to quiet' }[state];
   return (
     <button
       className={`mic mic-${size} mic-${state}`}

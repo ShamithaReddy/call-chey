@@ -9,6 +9,7 @@ import { startCaptions } from './voice/captions.js';
 import { Banner, Controls, TypeBox } from './components.jsx';
 import { Shell, useFramed } from './Shell.jsx';
 import { Panel } from './Panel.jsx';
+import { buildFrames, chosenEntry } from './sampleScript.js';
 import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.jsx';
 
 // First visit: who we are and the promise. Every later conversation: a short greeting.
@@ -75,6 +76,8 @@ export default function App() {
   const [step, setStep, stepRef] = useStateRef(null); // one-by-one mode: the check-in after a call
   const [sample, setSample, sampleRef] = useStateRef(false);
   const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
+  // Clickable sample run: { mode, idx, chosenId }. Nothing advances on its own.
+  const [demo, setDemo, demoRef] = useStateRef(null);
   const [toast, setToast] = useState(null);
   const [turns, setTurns] = useState([]); // what the user said and how it was understood (demo panel)
   const framed = useFramed();
@@ -141,7 +144,7 @@ export default function App() {
         }
       }
       // /?sample opens the sample run straight away (handy for judges without keys).
-      if (new URLSearchParams(window.location.search).has('sample')) onSample();
+      if (new URLSearchParams(window.location.search).has('sample')) startDemo();
     }).catch(() => setError('Cannot reach the Call Chey server.'));
     return () => closeEvents.current?.();
   }, []);
@@ -249,8 +252,13 @@ export default function App() {
   /** The user talked over the app. Returns "resume" if it was just "hmm / ok / avunu". */
   async function onBargeIn() {
     const my = session.current;
-    const { blob } = await listen();
+    const { blob, reason } = await listen();
     if (my !== session.current) return 'handled';
+    if (reason === 'cancelled') {
+      player.current.stop();
+      setMicState('idle');
+      return 'handled';
+    }
     if (!blob) return 'resume';
     setMicState('thinking');
     try {
@@ -290,8 +298,14 @@ export default function App() {
 
   async function turn() {
     const my = session.current;
-    const { blob } = await listen();
+    const { blob, reason } = await listen();
     if (my !== session.current) return; // stopped while listening: drop what was recorded
+    if (reason === 'cancelled') {
+      // The user tapped the mic again before speaking: stop quietly, no "it's noisy", no repeat.
+      repeats.current = 0;
+      setMicState('idle');
+      return;
+    }
     if (!blob) {
       api.log('no_speech', { stage: stageRef.current, repeated: repeats.current });
       // 8 s of silence: repeat the question once, slower; then wait for a tap.
@@ -340,6 +354,7 @@ export default function App() {
       return speak(r.say);
     }
     if (r.intent === 'unclear') {
+      api.log('unclear', { stage: stageRef.current });
       unclear.current += 1;
       if (unclear.current <= 2) return speak(r.say, { listenAfter: true });
       unclear.current = 0;
@@ -402,7 +417,6 @@ export default function App() {
   function openEvents(id) {
     closeEvents.current?.();
     closeEvents.current = api.events(id, {
-      sample: () => setSample(true),
       status: (d) => {
         setCallMessage(d.message);
         if (d.status === 'calling') setStep(null);
@@ -455,9 +469,9 @@ export default function App() {
   }
 
   async function startCalling() {
+    if (demoRef.current) return demoAction('start');
     setError('');
     askNotificationPermission();
-    if (sampleRef.current) return startSampleCalling();
     setStage('calling');
     setVendors([]);
     setCalls([]);
@@ -482,6 +496,7 @@ export default function App() {
   // ---------- one-by-one mode ----------
 
   async function bookFromStep(text) {
+    if (demoRef.current) return demoAction('stepBook');
     const s = stepRef.current;
     if (!s?.canBook) return;
     chosen.current = s.last;
@@ -492,6 +507,7 @@ export default function App() {
   }
 
   async function nextFromStep(text) {
+    if (demoRef.current) return demoAction('stepNext');
     if (text) speak(text);
     setStep(null);
     try {
@@ -502,6 +518,7 @@ export default function App() {
   }
 
   async function finishFromStep(text) {
+    if (demoRef.current) return demoAction('stepAll');
     if (text) speak(text);
     setStep(null);
     try {
@@ -512,6 +529,7 @@ export default function App() {
   }
 
   async function callMore() {
+    if (demoRef.current) return;
     setError('');
     try {
       setStage('calling');
@@ -529,6 +547,7 @@ export default function App() {
   }
 
   async function book() {
+    if (demoRef.current) return demoAction('book');
     if (!chosen.current) return;
     setStage('confirm');
     try {
@@ -539,6 +558,7 @@ export default function App() {
   }
 
   function stopEverything(text) {
+    if (demoRef.current) return demoJump('ask');
     api.log('stop', { stage: stageRef.current, by: text ? 'voice' : 'button' });
     session.current += 1;
     player.current.stop();
@@ -578,6 +598,7 @@ export default function App() {
   // ---------- buttons ----------
 
   async function onMic() {
+    if (demoRef.current) return demoAction('mic');
     setError('');
     if (micState === 'listening') return mic.current.stop();
     if (micState === 'speaking') return stopTalking();
@@ -603,6 +624,7 @@ export default function App() {
   }
 
   async function onTile(tile) {
+    if (demoRef.current) return demoAction('mic');
     setError('');
     setSlots({ service: tile.service, category: tile.category });
     greeted.current = true; // the tile already says what they need, so ask for the details instead of greeting
@@ -616,31 +638,92 @@ export default function App() {
   }
 
   function onChoose(vendorId) {
+    if (demoRef.current) return demoAction('choose', vendorId);
     chosen.current = resultsRef.current.ranked.find((e) => e.vendor.id === vendorId);
     setStage('confirm');
     setSay('');
   }
 
-  async function onSample() {
-    setError('');
-    try {
-      const { id, slots: s } = await api.sample();
-      setSample(true);
-      setSlots(s);
-      setMissing([]);
-      setStage('readback');
-      setSay('Sample: veg tent and catering for 50 people, tomorrow evening, Kukatpally, under ₹40,000. Shall I start calling?');
-      requestId.current = id;
-      setTimeout(startSampleCalling, 3000);
-    } catch (e) {
-      showError(e);
+  // ---------- clickable sample run ----------
+
+  const demoFrames = (d = demoRef.current) => (d ? buildFrames(d.mode) : []);
+
+  function applyFrame(frame, d) {
+    const pickId = d.chosenId;
+    let pick = chosenEntry(frame);
+    let booking = frame.booking;
+    let toast = frame.toast;
+    let sayText = frame.say;
+    if (pickId && pick && pickId !== pick.vendor.id && frame.results) {
+      // The user tapped "Book this" on a different vendor: follow their choice.
+      const other = [...frame.results.ranked, ...frame.results.alternatives].find((e) => e.vendor.id === pickId);
+      if (other) {
+        const swap = (t) => t?.replaceAll(pick.vendor.name, other.vendor.name).replaceAll('₹32,000', other.priceText);
+        booking = booking && { ...booking, vendor: other.vendor, price: other.quote.totalPrice, say: swap(booking.say) };
+        toast = toast && { ...toast, title: swap(toast.title) };
+        sayText = swap(sayText);
+        pick = other;
+      }
     }
+    player.current.stop();
+    setSample(true);
+    setTestMode(false);
+    setError('');
+    setStage(frame.stage);
+    setSlots(frame.slots);
+    setMissing(frame.missing);
+    setHeard(frame.heard);
+    setSay(sayText);
+    setVendors(frame.vendors);
+    setCalls(frame.calls);
+    setResults(frame.results);
+    setStep(frame.step);
+    setBooking(booking);
+    setCallMessage(frame.callMessage);
+    setTurns(frame.turns);
+    setToast(toast);
+    chosen.current = pick;
+    setMicState('idle');
   }
 
-  function startSampleCalling() {
-    if (stageRef.current !== 'readback' || !requestId.current) return;
-    setStage('calling');
-    openEvents(requestId.current);
+  function demoGo(idx, patch = {}) {
+    const d = { ...demoRef.current, ...patch, idx };
+    const frames = demoFrames(d);
+    if (idx < 0 || idx >= frames.length) return;
+    setDemo(d);
+    applyFrame(frames[idx], d);
+    api.log('sample_step', { mode: d.mode, frame: frames[idx].id });
+  }
+
+  function demoJump(id, patch) {
+    const d = { ...demoRef.current, ...patch };
+    const idx = demoFrames(d).findIndex((f) => f.id === id);
+    if (idx >= 0) demoGo(idx, patch);
+  }
+
+  /** Taps inside the phone during the sample run. */
+  function demoAction(action, arg) {
+    const d = demoRef.current;
+    const frame = demoFrames(d)[d.idx];
+    const target = frame.on?.[action];
+    const patch = action === 'choose' ? { chosenId: arg } : action === 'stepBook' ? { chosenId: frame.step?.last?.vendor?.id } : {};
+    if (target) return demoJump(target, patch);
+    return demoGo(d.idx + 1, patch); // taps that just move the story forward
+  }
+
+  function startDemo(mode = settingsRef.current.callMode) {
+    reset();
+    const d = { mode: mode === 'sequential' ? 'sequential' : 'parallel', idx: 0, chosenId: null };
+    setDemo(d);
+    applyFrame(demoFrames(d)[0], d);
+  }
+
+  function demoMode(mode) {
+    const d = demoRef.current;
+    const currentId = demoFrames(d)[d.idx]?.id;
+    const next = { ...d, mode, chosenId: null };
+    const ids = demoFrames(next).map((f) => f.id);
+    demoJump(ids.includes(currentId) && ['ask', 'confirm-request'].includes(currentId) ? currentId : 'confirm-request', { mode, chosenId: null });
   }
 
   /** After a booking: start the second service the user asked for ("catering and electrician"). */
@@ -672,6 +755,7 @@ export default function App() {
     setSample(false);
     setTurns([]);
     greeted.current = false;
+    setDemo(null);
     setStage('home');
     setMicState('idle');
   }
@@ -693,11 +777,17 @@ export default function App() {
       results={results}
       step={step}
       callMode={settings.callMode}
-      onSample={() => {
-        reset();
-        onSample();
+      demo={demo ? { ...demo, frames: demoFrames(demo) } : null}
+      onSample={() => startDemo()}
+      onReset={() => (demoRef.current ? startDemo(demoRef.current.mode) : reset())}
+      onExitDemo={reset}
+      onDemoNext={() => demoGo(demoRef.current.idx + 1)}
+      onDemoBack={() => demoGo(demoRef.current.idx - 1)}
+      onDemoJump={(id) => demoJump(id)}
+      onDemoMode={(m) => {
+        setSetting('callMode', m);
+        demoMode(m);
       }}
-      onReset={reset}
     />
   );
 
@@ -732,7 +822,7 @@ export default function App() {
           onTile={onTile}
           activeRequest={null}
           showSample={status ? !status.callsReady || !status.voiceReady : false}
-          onSample={onSample}
+          onSample={() => startDemo()}
         />
       )}
       {stage === 'readback' && (
@@ -744,7 +834,10 @@ export default function App() {
           budgetFlag={budgetFlag}
           onConfirm={startCalling}
           callMode={settings.callMode}
-          onCallMode={(m) => setSetting('callMode', m)}
+          onCallMode={(m) => {
+            setSetting('callMode', m);
+            if (demoRef.current) demoMode(m);
+          }}
         />
       )}
       {stage === 'calling' && (
@@ -770,7 +863,7 @@ export default function App() {
           say={say}
           booking={booking}
           onYes={book}
-          onNo={() => setStage('results')}
+          onNo={() => (demoRef.current ? demoAction('no') : setStage('results'))}
         />
       )}
       {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} onLater={startLater} />}

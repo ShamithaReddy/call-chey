@@ -83,8 +83,10 @@ export class Mic {
       recorder.onstop = () => {
         clearInterval(timer);
         this.current = null;
-        const blob = heardSpeech || reason === 'manual' ? new Blob(chunks, { type: recorder.mimeType || 'audio/webm' }) : null;
-        resolve({ blob: blob && blob.size > 1500 ? blob : null, reason: blob ? reason : 'nospeech' });
+        // Tapping stop before saying anything is a cancel, not "send silence" (which came back as "it's noisy").
+        if (!heardSpeech) return resolve({ blob: null, reason: reason === 'manual' ? 'cancelled' : 'nospeech' });
+        const blob = new Blob(chunks, { type: recorder.mimeType || 'audio/webm' });
+        resolve({ blob: blob.size > 1500 ? blob : null, reason: blob.size > 1500 ? reason : 'nospeech' });
       };
 
       const stop = (why) => {
