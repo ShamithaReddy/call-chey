@@ -32,7 +32,7 @@ export function inferCategory(text) {
 
 // One question per missing field, in the order we ask them (English; translated before speaking).
 const QUESTIONS = {
-  service: 'What service do you need?',
+  service: 'What service do you need? For example catering, tent, plumber, painter or a tempo.',
   area: 'Which area should the vendor come to?',
   when: 'When do you need it?',
   headcount: 'For how many people?',
@@ -91,10 +91,18 @@ export function mergeSlots(current, update = {}) {
   return next;
 }
 
+// "vendor services", "someone", "help" are not something we can search for.
+const VAGUE_SERVICE = /^(a |some )?(vendor|vendors|service|services|vendor services?|someone|somebody|help|work|person|people|guy|worker|agent|thing|stuff)$/i;
+
+export function isVagueService(service) {
+  return !service || VAGUE_SERVICE.test(String(service).trim());
+}
+
 export function missingFields(slots) {
   const required = REQUIRED[slots.category] ?? REQUIRED.other;
   return required.filter((field) => {
     if (field === 'budget') return !slots.budget && !slots.noBudget;
+    if (field === 'service') return isVagueService(slots.service);
     return slots[field] === null || slots[field] === undefined || slots[field] === '';
   });
 }
@@ -133,7 +141,7 @@ export function requirementText(slots) {
 }
 
 /** What we type into Google Places. */
-export function searchQuery(slots) {
+export function searchQuery(slots, { simple = false } = {}) {
   const byCategory = {
     catering: 'caterers',
     tent: 'tent house',
@@ -143,5 +151,7 @@ export function searchQuery(slots) {
     electrician: 'electrician',
   };
   const what = byCategory[slots.category] ?? slots.service ?? 'services';
+  // Fallback: just the main town ("Anakapalli Warangal" -> "plumber in Warangal").
+  if (simple) return `${what} in ${String(slots.area ?? '').split(/[ ,]+/).filter(Boolean).pop() ?? ''}`.trim();
   return `${what} near ${slots.area}`;
 }

@@ -245,6 +245,7 @@ export async function startRequest(request) {
     const found = await searchVendors(searchQuery(request.slots), {
       location: request.location,
       limit: config.calls.hardMaxPerRequest,
+      fallbackQuery: searchQuery(request.slots, { simple: true }),
     });
     const plan = planCalls(found);
     if (plan.blockedReason || !plan.allowed.length) {
@@ -323,7 +324,11 @@ export async function callMoreVendors(request) {
   const already = new Set(request.vendors.map((v) => v.placeId));
   const room = Math.min(3, config.calls.hardMaxPerRequest - request.vendors.length);
   if (room <= 0) return { ok: false, message: 'Already called the maximum number of vendors for this request.' };
-  const found = await searchVendors(searchQuery(request.slots), { location: request.location, limit: 10 });
+  const found = await searchVendors(searchQuery(request.slots), {
+    location: request.location,
+    limit: 10,
+    fallbackQuery: searchQuery(request.slots, { simple: true }),
+  });
   const fresh = found.filter((v) => !already.has(v.placeId));
   const plan = planCalls(fresh, { limit: room });
   if (plan.blockedReason || !plan.allowed.length) {

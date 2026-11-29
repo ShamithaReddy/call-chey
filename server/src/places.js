@@ -33,9 +33,16 @@ export function toE164(phone) {
 }
 
 /** Returns up to `limit` open vendors that have a phone number. */
-export async function searchVendors(query, { location, limit = 4 } = {}) {
+export async function searchVendors(query, { location, limit = 4, fallbackQuery } = {}) {
+  const found = await searchOnce(query, location, limit);
+  if (found.length || !fallbackQuery || fallbackQuery === query) return found;
+  return searchOnce(fallbackQuery, location, limit);
+}
+
+async function searchOnce(query, location, limit) {
   requireKey(config.google.apiKey, 'GOOGLE_MAPS_API_KEY');
-  const body = { textQuery: `${query}, Hyderabad`, pageSize: 10, regionCode: 'IN', languageCode: 'en' };
+  // No city is added here: the user may say "Kokapet" or "Anakapalli, Warangal". Google + GPS bias work it out.
+  const body = { textQuery: query, pageSize: 10, regionCode: 'IN', languageCode: 'en' };
   if (location?.lat && location?.lng) {
     body.locationBias = { circle: { center: { latitude: location.lat, longitude: location.lng }, radius: 8000 } };
   }
