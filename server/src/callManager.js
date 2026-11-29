@@ -1,0 +1,241 @@
+// Runs the real calls: finds vendors, starts up to 4 Bolna calls in parallel,
+// polls each one, retries a no-answer once, reads the quote from each transcript,
+// and announces the ranked results. Every step is pushed to the phone over SSE.
+import { config } from './config.js';
+import { startCall, getExecution, toUiStatus, isFinal } from './bolna.js';
+import { emit } from './events.js';
+import { extractQuote } from './extract.js';
+import { searchVendors } from './places.js';
+import { rankResults, priceText } from './rank.js';
+import { planCalls, markCalled } from './rules.js';
+import { requirementText, searchQuery } from './slots.js';
+import { translate } from './understand.js';
+
+const OUTCOME_TO_UI = {
+  quoted: 'quoted',
+  needs_user: 'needs_you',
+  no_fixed_price: 'no_price',
+  unavailable: 'unavailable',
+  declined: 'declined',
+  alt_offer: 'alt_offer',
+  confirmed: 'confirmed',
+  not_confirmed: 'not_confirmed',
+};
+
+function userDataFor(request, vendor, mode, agreedPrice = '') {
+  const s = request.slots;
+  return {
+    mode,
+    vendor_name: vendor.name,
+    requirement: requirementText(s),
+    when: s.when ?? '',
+    area: s.area ?? '',
+    budget: s.budget ? String(s.budget) : 'not fixed',
+    language_hint: process.env.CALL_START_LANGUAGE || 'Telugu',
+    agreed_price: agreedPrice ? String(agreedPrice) : '',
+  };
+}
+
+function publicCall(call) {
+  const { timer, pollErrors, ...rest } = call;
+  return rest;
+}
+
+function emitCall(request, call) {
+  emit(request.id, 'call', publicCall(call));
+}
+
+async function placeCall(request, call) {
+  if (request.status === 'stopped') return;
+  const vendor = request.vendors.find((v) => v.id === call.vendorId);
+  call.attempts += 1;
+  call.uiStatus = 'ringing';
+  call.done = false;
+  emitCall(request, call);
+  try {
+    call.executionId = await startCall({
+      phone: vendor.calledPhone,
+      userData: userDataFor(request, vendor, call.mode, call.agreedPrice),
+    });
+    if (!vendor.testMode) markCalled(vendor.phone);
+    schedulePoll(request, call);
+  } catch (err) {
+    console.error('[calls] start failed:', err.message);
+    finishCall(request, call, 'failed', err.message);
+  }
+}
+
+function schedulePoll(request, call) {
+  call.timer = setTimeout(() => poll(request, call), config.bolna.pollMs);
+}
+
+async function poll(request, call) {
+  if (call.done || request.status === 'stopped') return;
+  try {
+    const exec = await getExecution(call.executionId);
+    call.pollErrors = 0;
+    await applyExecution(request, call, exec);
+  } catch (err) {
+    call.pollErrors = (call.pollErrors ?? 0) + 1;
+    console.warn('[calls] poll failed:', err.message);
+    if (call.pollErrors >= 6) return finishCall(request, call, 'failed', 'Lost track of this call');
+  }
+  if (!call.done) schedulePoll(request, call);
+}
+
+/** Used by polling and by the optional Bolna webhook. Safe to call twice. */
+export async function applyExecution(request, call, exec) {
+  if (call.done || !exec?.status) return;
+  const changed = exec.status !== call.bolnaStatus || (exec.transcript ?? '') !== call.transcript;
+  call.bolnaStatus = exec.status;
+  if (exec.transcript) call.transcript = exec.transcript;
+  call.recordingUrl = exec.telephony_data?.recording_url ?? call.recordingUrl ?? null;
+  call.durationSec = exec.conversation_duration ?? call.durationSec ?? 0;
+
+  if (!isFinal(exec.status)) {
+    call.uiStatus = toUiStatus(exec.status);
+    call.snippet = lastVendorLine(call.transcript);
+    if (changed) emitCall(request, call);
+    return;
+  }
+
+  call.done = true; // claim it so a parallel webhook doesn't process it again
+  const ui = toUiStatus(exec.status);
+  if (ui === 'no_answer' && call.mode === 'quote' && call.attempts < 2 && request.status === 'calling') {
+    call.uiStatus = 'retrying';
+    emitCall(request, call);
+    call.timer = setTimeout(() => placeCall(request, call), config.calls.retryNoAnswerAfterMs);
+    return;
+  }
+  if (ui !== 'completed') {
+    const reason = exec.status === 'balance-low' ? 'Bolna wallet balance is low' : null;
+    return finishCall(request, call, ui, reason);
+  }
+
+  call.uiStatus = 'reading';
+  emitCall(request, call);
+  try {
+    call.quote = await extractQuote({
+      transcript: call.transcript,
+      requirement: requirementText(request.slots),
+      budget: request.slots.budget,
+      mode: call.mode,
+    });
+    finishCall(request, call, OUTCOME_TO_UI[call.quote.outcome] ?? 'no_price');
+  } catch (err) {
+    console.error('[calls] extract failed:', err.message);
+    finishCall(request, call, 'no_price', 'Could not read the price from this call');
+  }
+}
+
+function lastVendorLine(transcript) {
+  const lines = (transcript ?? '').split('\n').filter((l) => l.startsWith('user:'));
+  return lines.length ? lines[lines.length - 1].replace(/^user:\s*/, '').slice(0, 120) : null;
+}
+
+function finishCall(request, call, uiStatus, error = null) {
+  call.done = true;
+  call.uiStatus = uiStatus;
+  if (error) call.error = error;
+  clearTimeout(call.timer);
+  emitCall(request, call);
+  if (call.mode === 'quote') checkAllDone(request);
+  else finishBooking(request, call);
+}
+
+async function checkAllDone(request) {
+  const quoteCalls = request.calls.filter((c) => c.mode === 'quote');
+  if (request.status !== 'calling' || !quoteCalls.every((c) => c.done && c.uiStatus !== 'retrying')) return;
+  const entries = quoteCalls.map((c) => ({
+    vendor: request.vendors.find((v) => v.id === c.vendorId),
+    quote: c.quote,
+    uiStatus: c.uiStatus,
+  }));
+  const { ranked, alternatives, others, summary } = rankResults(entries, request.slots.budget);
+  const say = await translate(summary, request.language).catch(() => summary);
+  request.results = {
+    ranked: ranked.map((e) => ({ ...e, priceText: priceText(e.quote) })),
+    alternatives,
+    others,
+    say,
+    sayEnglish: summary,
+  };
+  request.status = 'results';
+  emit(request.id, 'results', request.results);
+}
+
+export async function startRequest(request) {
+  request.status = 'calling';
+  emit(request.id, 'status', { status: 'calling', message: 'Finding vendors near you' });
+  try {
+    const found = await searchVendors(searchQuery(request.slots), {
+      location: request.location,
+      limit: config.calls.hardMaxPerRequest,
+    });
+    const plan = planCalls(found);
+    if (plan.blockedReason || !plan.allowed.length) {
+      request.status = 'draft';
+      const message = plan.blockedReason ?? 'No vendors with a phone number found nearby.';
+      emit(request.id, 'failed', { message });
+      return { ok: false, message };
+    }
+    request.vendors = plan.allowed;
+    request.calls = plan.allowed.map((v) => ({
+      vendorId: v.id,
+      mode: 'quote',
+      attempts: 0,
+      uiStatus: 'ringing',
+      transcript: '',
+      quote: null,
+      done: false,
+    }));
+    emit(request.id, 'vendors', { vendors: request.vendors, testMode: config.testMode });
+    // Start all calls at the same time.
+    request.calls.forEach((call) => placeCall(request, call));
+    return { ok: true, vendors: request.vendors };
+  } catch (err) {
+    request.status = 'draft';
+    emit(request.id, 'failed', { message: err.message, key: err.key });
+    throw err;
+  }
+}
+
+export function stopRequest(request) {
+  request.status = 'stopped';
+  for (const call of request.calls) clearTimeout(call.timer);
+  emit(request.id, 'stopped', { message: 'Stopped. Calls already connected will end on their own.' });
+}
+
+export async function bookVendor(request, vendorId) {
+  const entry = request.results?.ranked.find((e) => e.vendor.id === vendorId)
+    ?? request.results?.alternatives.find((e) => e.vendor.id === vendorId);
+  if (!entry) throw Object.assign(new Error('That vendor is not in the results'), { status: 400 });
+  request.status = 'booking';
+  const call = {
+    vendorId,
+    mode: 'confirm',
+    agreedPrice: entry.quote.totalPrice,
+    attempts: 0,
+    uiStatus: 'ringing',
+    transcript: '',
+    quote: null,
+    done: false,
+  };
+  request.calls.push(call);
+  request.booking = { vendor: entry.vendor, price: entry.quote.totalPrice, status: 'calling' };
+  emit(request.id, 'booking', request.booking);
+  placeCall(request, call);
+}
+
+async function finishBooking(request, call) {
+  const confirmed = call.uiStatus === 'confirmed';
+  request.booking.status = confirmed ? 'confirmed' : 'not_confirmed';
+  request.booking.note = call.quote?.catch ?? call.error ?? null;
+  const english = confirmed
+    ? `Booked. ${request.booking.vendor.name} confirmed ${priceText({ totalPrice: request.booking.price })}. I've put their number on screen.`
+    : `${request.booking.vendor.name} did not confirm. You can call them directly, or pick another vendor.`;
+  request.booking.say = await translate(english, request.language).catch(() => english);
+  request.booking.sayEnglish = english;
+  request.status = confirmed ? 'booked' : 'results';
+  emit(request.id, 'booking', request.booking);
+}

@@ -1,0 +1,24 @@
+services:
+  app:
+    build: .
+    ports:
+      - "3000:3000"
+    # Every key is optional. "${VAR:-}" reads it from .env if that file exists, otherwise leaves it empty.
+    # The app starts and shows its main screen with no keys at all.
+    environment:
+      SARVAM_API_KEY: ${SARVAM_API_KEY:-}
+      GOOGLE_MAPS_API_KEY: ${GOOGLE_MAPS_API_KEY:-}
+      BOLNA_API_KEY: ${BOLNA_API_KEY:-}
+      BOLNA_AGENT_ID: ${BOLNA_AGENT_ID:-}
+      BOLNA_FROM_NUMBER: ${BOLNA_FROM_NUMBER:-}
+      TEST_VENDOR_NUMBERS: ${TEST_VENDOR_NUMBERS:-}
+      CALL_START_LANGUAGE: ${CALL_START_LANGUAGE:-Telugu}
+      LLM_BASE_URL: ${LLM_BASE_URL:-}
+      LLM_API_KEY: ${LLM_API_KEY:-}
+      LLM_MODEL: ${LLM_MODEL:-}
+    volumes:
+      - call-chey-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  call-chey-data:

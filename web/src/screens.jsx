@@ -1,0 +1,222 @@
+// The six screens. They only draw; all logic lives in App.jsx.
+import React, { useEffect, useState } from 'react';
+import { Banner, Chip, MicButton, VendorMeta, Waveform, rupees, statusText } from './components.jsx';
+
+const EXAMPLES = [
+  'Try: “plumber tomorrow morning, kitchen tap leaking”',
+  'Try: “Repu sayantram 50 mandiki catering kavali”',
+  'Try: “tempo from Kukatpally to Gachibowli on Sunday”',
+  'Try: “painter for a 2BHK next week, budget 15 thousand”',
+];
+
+export const TILES = [
+  { label: 'Tent & catering', service: 'tent and catering', category: 'catering', icon: '🎪' },
+  { label: 'Tempo / shifting', service: 'tempo for shifting', category: 'tempo', icon: '🚚' },
+  { label: 'Plumber', service: 'plumber', category: 'plumber', icon: '🔧' },
+  { label: 'Painter', service: 'painter', category: 'painter', icon: '🖌️' },
+];
+
+function Heard({ heard, live }) {
+  if (!heard && !live) return null;
+  return <p className="heard">“{live || heard}”</p>;
+}
+
+export function Home({ area, micState, level, heard, live, onMic, onTile, activeRequest, onResume, showSample, onSample }) {
+  const [i, setI] = useState(0);
+  useEffect(() => {
+    const t = setInterval(() => setI((n) => (n + 1) % EXAMPLES.length), 4000);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <section className="screen home">
+      <div className="area">📍 {area || 'Say your area, e.g. “in Kukatpally”'}</div>
+      {activeRequest && (
+        <button className="resume" onClick={onResume}>
+          {activeRequest} · tap to open
+        </button>
+      )}
+      <h1>What do you need?</h1>
+      <MicButton state={micState} onClick={onMic} />
+      {micState === 'listening' ? <Waveform level={level} /> : <p className="example">{EXAMPLES[i]}</p>}
+      <Heard heard={heard} live={live} />
+      <div className="tiles">
+        {TILES.map((t) => (
+          <button key={t.label} className="tile" onClick={() => onTile(t)}>
+            <span className="tile-icon">{t.icon}</span>
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {showSample && (
+        <button className="link-button" onClick={onSample}>
+          ▶ Watch a sample run (no keys needed)
+        </button>
+      )}
+    </section>
+  );
+}
+
+export function Readback({ slots, missing, say, micState, level, heard, live, onMic, onConfirm, budgetFlag }) {
+  const show = (v) => (v == null ? null : String(v));
+  const chips = [
+    ['Service', show(slots.service), true],
+    ['When', show(slots.when), true],
+    ['Area', show(slots.area), true],
+    ['People', show(slots.headcount), ['catering', 'tent'].includes(slots.category)],
+    ['Food', slots.food ? (slots.food === 'veg' ? 'Veg' : 'Non-veg') : null, slots.category === 'catering'],
+    ['To', show(slots.destination), slots.category === 'tempo'],
+    ['Budget', slots.budget ? `Under ${rupees(slots.budget)}` : 'Not set', true],
+  ].filter(([, , relevant]) => relevant);
+
+  return (
+    <section className="screen">
+      <h2>I heard</h2>
+      <div className="chips">
+        {chips.map(([label, value]) => (
+          <Chip key={label} label={label} value={value} flagged={label === 'Budget' && budgetFlag} onTap={onMic} />
+        ))}
+      </div>
+      {budgetFlag && <Banner tone="warn">Please check the budget: I heard {rupees(slots.budget)}.</Banner>}
+      {say && <p className="say">🔊 {say}</p>}
+      <Heard heard={heard} live={live} />
+      <div className="row">
+        <MicButton state={micState} onClick={onMic} size="small" />
+        {micState === 'listening' && <Waveform level={level} />}
+        <button className="primary" disabled={missing.length > 0} onClick={onConfirm}>
+          {missing.length ? 'Answer the question first' : 'Yes, start calling'}
+        </button>
+      </div>
+      <p className="hint">Say “yes” to start, or say what to change (“no, 60 people”). Tap a chip to correct it.</p>
+    </section>
+  );
+}
+
+export function Calling({ vendors, calls, message, testMode, onStop }) {
+  const callFor = (id) => calls.find((c) => c.vendorId === id && c.mode !== 'confirm') ?? { uiStatus: 'ringing' };
+  const done = calls.filter((c) => c.done && c.mode !== 'confirm').length;
+  return (
+    <section className="screen">
+      <div className="row space">
+        <h2>{vendors.length ? `Calling ${vendors.length} vendors` : message || 'Finding vendors…'}</h2>
+        <button className="stop" onClick={onStop}>■ Stop</button>
+      </div>
+      {testMode && <Banner tone="warn">Test mode: calls go to your test numbers, not the shops.</Banner>}
+      {vendors.length > 0 && <p className="hint">{done} of {vendors.length} finished</p>}
+      <div className="cards">
+        {vendors.map((v) => {
+          const c = callFor(v.id);
+          return (
+            <article key={v.id} className={`card status-${c.uiStatus}`}>
+              <div className="row space">
+                <strong>{v.name}</strong>
+                <VendorMeta vendor={v} />
+              </div>
+              <div className="status">
+                <span className="dot" /> {statusText(c.uiStatus)}
+                {c.quote?.totalPrice ? ` · ${rupees(c.quote.totalPrice)}` : ''}
+              </div>
+              {c.snippet && <p className="snippet">“{c.snippet}”</p>}
+              {c.uiStatus === 'needs_you' && (
+                <a className="secondary" href={`tel:${v.phone}`}>📞 Call them yourself</a>
+              )}
+              {c.error && <p className="error-text">{c.error}</p>}
+            </article>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+export function Results({ results, say, micState, level, heard, live, onMic, onChoose }) {
+  return (
+    <section className="screen">
+      <h2>Quotes</h2>
+      {say && <p className="say">🔊 {say}</p>}
+      <ol className="results">
+        {results.ranked.map((e, i) => (
+          <li key={e.vendor.id} className="result">
+            <div className="row space">
+              <strong>{i + 1}. {e.vendor.name}</strong>
+              <span className="price">{e.priceText}</span>
+            </div>
+            <VendorMeta vendor={e.vendor} />
+            {e.quote.includes?.length > 0 && <p>Includes {e.quote.includes.join(', ')}</p>}
+            {e.quote.catch && <p className="catch">⚠ {e.quote.catch}</p>}
+            {e.overBudget && <p className="catch">Over your budget</p>}
+            {e.quote.unverifiedPrice && <p className="catch">Price not clearly heard, check with them</p>}
+            <button className="secondary" onClick={() => onChoose(e.vendor.id)}>Book this</button>
+          </li>
+        ))}
+      </ol>
+      {results.alternatives.length > 0 && (
+        <div className="others">
+          {results.alternatives.map((e) => (
+            <p key={e.vendor.id}>⚠ {e.vendor.name}: {e.quote.altOffer}{e.quote.totalPrice ? `, ${rupees(e.quote.totalPrice)}` : ''}</p>
+          ))}
+        </div>
+      )}
+      {results.others.length > 0 && (
+        <div className="others muted">
+          {results.others.map((e) => (
+            <p key={e.vendor.id}>– {e.vendor.name}: {e.quote?.catch || statusText(e.uiStatus)}</p>
+          ))}
+        </div>
+      )}
+      <Heard heard={heard} live={live} />
+      <div className="row">
+        <MicButton state={micState} onClick={onMic} size="small" />
+        {micState === 'listening' && <Waveform level={level} />}
+        <span className="hint">Say “book the first one”</span>
+      </div>
+    </section>
+  );
+}
+
+export function Confirm({ entry, say, micState, level, onMic, onYes, onNo, booking }) {
+  const calling = booking?.status === 'calling';
+  return (
+    <section className="screen">
+      <h2>{calling ? 'Confirming with the vendor…' : 'Book this?'}</h2>
+      <article className="card">
+        <strong>{entry.vendor.name}</strong>
+        <p className="price">{entry.priceText}</p>
+        <VendorMeta vendor={entry.vendor} />
+      </article>
+      {say && <p className="say">🔊 {say}</p>}
+      {!calling && (
+        <div className="row">
+          <MicButton state={micState} onClick={onMic} size="small" />
+          {micState === 'listening' && <Waveform level={level} />}
+          <button className="primary" onClick={onYes}>Yes, book</button>
+          <button className="secondary" onClick={onNo}>No</button>
+        </div>
+      )}
+      {calling && <p className="hint">The assistant is calling {entry.vendor.name} to confirm the price and time.</p>}
+    </section>
+  );
+}
+
+export function Summary({ booking, slots, onNew }) {
+  const ok = booking.status === 'confirmed';
+  const text = `Booked via Call Chey: ${booking.vendor.name}, ${rupees(booking.price)}. ${slots.service ?? ''}, ${slots.when ?? ''}, ${slots.area ?? ''}. Vendor phone: ${booking.vendor.phone}`;
+  return (
+    <section className="screen">
+      <h2>{ok ? '✅ Booked' : 'Not confirmed'}</h2>
+      <article className="card">
+        <strong>{booking.vendor.name}</strong>
+        <p className="price">{rupees(booking.price)}</p>
+        <p>{slots.service}, {slots.when}, {slots.area}</p>
+        <a className="secondary" href={`tel:${booking.vendor.phone}`}>📞 {booking.vendor.phone}</a>
+      </article>
+      {booking.say && <p className="say">🔊 {booking.say}</p>}
+      {ok && (
+        <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+          Share on WhatsApp
+        </a>
+      )}
+      <button className="link-button" onClick={onNew}>Start a new request</button>
+    </section>
+  );
+}

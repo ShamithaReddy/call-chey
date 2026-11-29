@@ -1,0 +1,454 @@
+// The conversation engine: listen → understand → speak → listen, plus calling and booking.
+// Screens are in screens.jsx; this file holds the state machine:
+//   home → readback → calling → results → confirm → summary
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { api } from './api.js';
+import { Mic, watchForBargeIn } from './voice/recorder.js';
+import { Player } from './voice/player.js';
+import { startCaptions } from './voice/captions.js';
+import { Banner } from './components.jsx';
+import { Home, Readback, Calling, Results, Confirm, Summary } from './screens.jsx';
+
+const INTRO_TE = 'నేను మీ కోసం దగ్గరలోని వెండర్లకు కాల్ చేసి ధరలు అడుగుతాను. మీరు చెప్పకుండా ఏదీ బుక్ చేయను. మీకు ఏం కావాలో చెప్పండి.';
+// Browser live captions fight MediaRecorder for the mic on Android, so they're desktop-only.
+const CAPTIONS_OK = !/Android/i.test(navigator.userAgent);
+
+function useStateRef(initial) {
+  const [value, setValue] = useState(initial);
+  const ref = useRef(initial);
+  const set = useCallback((v) => {
+    ref.current = typeof v === 'function' ? v(ref.current) : v;
+    setValue(ref.current);
+  }, []);
+  return [value, set, ref];
+}
+
+export default function App() {
+  const mic = useRef(new Mic());
+  const player = useRef(new Player());
+  const closeEvents = useRef(null);
+  const lastQuestion = useRef(null);
+  const repeats = useRef(0);
+  const unclear = useRef(0);
+  const location = useRef(null);
+  const requestId = useRef(null);
+  const chosen = useRef(null);
+
+  const [status, setStatus] = useState(null);
+  const [stage, setStage, stageRef] = useStateRef('home');
+  const [slots, setSlots, slotsRef] = useStateRef({});
+  const [missing, setMissing] = useState([]);
+  const [, setLanguage, languageRef] = useStateRef('en-IN');
+  const [micState, setMicState] = useState('idle');
+  const [level, setLevel] = useState(0);
+  const [heard, setHeard] = useState('');
+  const [live, setLive] = useState('');
+  const [say, setSay] = useState('');
+  const [area, setArea] = useState('');
+  const [error, setError] = useState('');
+  const [budgetFlag, setBudgetFlag] = useState(false);
+  const [vendors, setVendors] = useState([]);
+  const [calls, setCalls] = useState([]);
+  const [callMessage, setCallMessage] = useState('');
+  const [testMode, setTestMode] = useState(false);
+  const [results, setResults, resultsRef] = useStateRef(null);
+  const [booking, setBooking] = useState(null);
+  const [sample, setSample, sampleRef] = useStateRef(false);
+  const statusRef = useRef(null);
+
+  useEffect(() => {
+    api.status().then((s) => {
+      statusRef.current = s;
+      setStatus(s);
+      // /?sample opens the sample run straight away (handy for judges without keys).
+      if (new URLSearchParams(window.location.search).has('sample')) onSample();
+    }).catch(() => setError('Cannot reach the Call Chey server.'));
+    return () => closeEvents.current?.();
+  }, []);
+
+  const voiceReady = () => Boolean(statusRef.current?.voiceReady) && !sampleRef.current;
+
+  // ---------- microphone ----------
+
+  async function ensureMic() {
+    if (mic.current.ready) return true;
+    try {
+      await mic.current.init();
+    } catch (e) {
+      setError(e.name === 'NotAllowedError' ? 'Please allow the microphone to talk to Call Chey.' : e.message);
+      return false;
+    }
+    navigator.geolocation?.getCurrentPosition(
+      (pos) => {
+        location.current = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+        api.area(location.current.lat, location.current.lng).then((d) => d.area && setArea(d.area)).catch(() => {});
+      },
+      () => {},
+      { timeout: 8000, maximumAge: 600000 },
+    );
+    return true;
+  }
+
+  async function listen() {
+    setMicState('listening');
+    setLive('');
+    const stopCaptions = CAPTIONS_OK ? startCaptions(languageRef.current, setLive) : () => {};
+    let last = 0;
+    const result = await mic.current.record({
+      onLevel: (l) => {
+        const now = performance.now();
+        if (now - last > 80) {
+          last = now;
+          setLevel(l);
+        }
+      },
+    });
+    stopCaptions();
+    setLevel(0);
+    return result;
+  }
+
+  // ---------- speaking (with barge-in) ----------
+
+  async function speak(text, { pace = 1, listenAfter = false, language } = {}) {
+    if (!text) return;
+    setSay(text);
+    if (!voiceReady()) {
+      setMicState('idle');
+      return;
+    }
+    if (listenAfter) lastQuestion.current = text;
+    setMicState('speaking');
+    let blob;
+    try {
+      blob = await api.speak(text, language ?? languageRef.current, pace);
+    } catch (e) {
+      setError(e.key ? `Voice is off: ${e.key} is not set.` : `Could not speak: ${e.message}`);
+      setMicState('idle');
+      return;
+    }
+
+    let interrupted = false;
+    let stopWatch = () => {};
+    const arm = () => {
+      stopWatch = watchForBargeIn(mic.current, async () => {
+        interrupted = true;
+        player.current.pause();
+        const handled = await onBargeIn();
+        if (handled === 'resume') {
+          interrupted = false;
+          setMicState('speaking');
+          player.current.resume();
+          arm();
+        }
+      });
+    };
+    if (mic.current.ready) arm();
+    const how = await player.current.play(blob);
+    stopWatch();
+    if (interrupted || how === 'stopped') return;
+    if (listenAfter) await turn();
+    else setMicState('idle');
+  }
+
+  /** The user talked over the app. Returns "resume" if it was just "hmm / ok / avunu". */
+  async function onBargeIn() {
+    const { blob } = await listen();
+    if (!blob) return 'resume';
+    setMicState('thinking');
+    try {
+      const r = await api.understand(blob, conversationState(true));
+      if (r.intent === 'backchannel') return 'resume';
+      player.current.stop();
+      await handleResult(r);
+      return 'handled';
+    } catch (e) {
+      showError(e);
+      return 'resume';
+    }
+  }
+
+  // ---------- one conversational turn ----------
+
+  function conversationState(duringPlayback = false) {
+    return {
+      stage: stageRef.current,
+      slots: slotsRef.current,
+      language: languageRef.current,
+      duringPlayback,
+      options: (resultsRef.current?.ranked ?? []).map((e) => ({ name: e.vendor.name, priceText: e.priceText })),
+    };
+  }
+
+  async function turn() {
+    const { blob } = await listen();
+    if (!blob) {
+      // 8 s of silence: repeat the question once, slower; then wait for a tap.
+      if (lastQuestion.current && repeats.current < 1) {
+        repeats.current += 1;
+        return speak(lastQuestion.current, { pace: 0.85, listenAfter: true });
+      }
+      repeats.current = 0;
+      setMicState('idle');
+      return;
+    }
+    repeats.current = 0;
+    setMicState('thinking');
+    try {
+      const r = await api.understand(blob, conversationState());
+      await handleResult(r);
+    } catch (e) {
+      showError(e);
+      setMicState('idle');
+    }
+  }
+
+  async function handleResult(r) {
+    setHeard(r.transcript ?? '');
+    setLive('');
+    if (r.language) setLanguage(r.language);
+    setError('');
+
+    if (r.intent === 'stop') return stopEverything(r.say);
+    if (r.intent === 'unclear') {
+      unclear.current += 1;
+      if (unclear.current <= 2) return speak(r.say, { listenAfter: true });
+      unclear.current = 0;
+      setSay('Still hard to hear. Tap a chip or the mic and try again.');
+      return setMicState('idle');
+    }
+    unclear.current = 0;
+
+    const current = stageRef.current;
+    if (current === 'home' || current === 'readback') {
+      setSlots(r.slots);
+      setMissing(r.missing ?? []);
+      setBudgetFlag(Boolean(r.budgetFlag));
+      if (current === 'home') setStage('readback');
+      if (r.intent === 'confirm' && current === 'readback' && !(r.missing ?? []).length) {
+        speak(r.say);
+        return startCalling();
+      }
+      return speak(r.say, { listenAfter: true });
+    }
+
+    if (current === 'results') {
+      if (r.intent === 'choose_vendor' && r.choiceIndex) {
+        chosen.current = resultsRef.current.ranked[r.choiceIndex - 1];
+        setStage('confirm');
+      }
+      return speak(r.say, { listenAfter: true });
+    }
+
+    if (current === 'confirm') {
+      if (r.intent === 'confirm') {
+        speak(r.say);
+        return book();
+      }
+      if (r.intent === 'deny') setStage('results');
+      return speak(r.say, { listenAfter: true });
+    }
+  }
+
+  function showError(e) {
+    setError(e.key ? `${e.key} is not set on the server.` : e.message);
+  }
+
+  // ---------- calls ----------
+
+  function openEvents(id) {
+    closeEvents.current?.();
+    closeEvents.current = api.events(id, {
+      sample: () => setSample(true),
+      status: (d) => setCallMessage(d.message),
+      vendors: (d) => {
+        setVendors(d.vendors);
+        setTestMode(Boolean(d.testMode));
+      },
+      call: (c) =>
+        setCalls((prev) => {
+          const i = prev.findIndex((p) => p.vendorId === c.vendorId && p.mode === c.mode);
+          if (i === -1) return [...prev, c];
+          const next = [...prev];
+          next[i] = c;
+          return next;
+        }),
+      results: (res) => {
+        setResults(res);
+        setStage('results');
+        speak(res.say, { listenAfter: true });
+      },
+      booking: (b) => {
+        setBooking(b);
+        if (b.status === 'calling') return;
+        setStage(b.status === 'confirmed' ? 'summary' : 'results');
+        speak(b.say);
+      },
+      failed: (d) => {
+        setError(d.key ? `${d.key} is not set on the server.` : d.message);
+        setStage('readback');
+      },
+      stopped: (d) => setCallMessage(d.message),
+    });
+  }
+
+  async function startCalling() {
+    setError('');
+    if (sampleRef.current) return startSampleCalling();
+    setStage('calling');
+    setVendors([]);
+    setCalls([]);
+    setResults(null);
+    setCallMessage('Finding vendors near you…');
+    try {
+      const { id } = await api.createRequest({ slots: slotsRef.current, location: location.current, language: languageRef.current });
+      requestId.current = id;
+      openEvents(id);
+      await api.start(id);
+    } catch (e) {
+      showError(e);
+      setStage('readback');
+    }
+  }
+
+  async function book() {
+    if (!chosen.current) return;
+    setStage('confirm');
+    try {
+      await api.book(requestId.current, chosen.current.vendor.id);
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  function stopEverything(text) {
+    player.current.stop();
+    mic.current.stop();
+    if (stageRef.current === 'calling' && requestId.current) {
+      api.stop(requestId.current).catch(() => {});
+      setStage('readback');
+    }
+    setMicState('idle');
+    if (text) setSay(text);
+  }
+
+  // ---------- buttons ----------
+
+  async function onMic() {
+    setError('');
+    if (micState === 'listening') return mic.current.stop();
+    if (micState === 'speaking') {
+      player.current.stop();
+      return turn();
+    }
+    if (!statusRef.current?.voiceReady) {
+      setError('Voice is off: SARVAM_API_KEY is not set on the server. You can watch the sample run instead.');
+      return;
+    }
+    if (!(await ensureMic())) return;
+    if (!localStorage.getItem('cc_intro')) {
+      localStorage.setItem('cc_intro', '1');
+      return speak(INTRO_TE, { listenAfter: true, language: 'te-IN' });
+    }
+    return turn();
+  }
+
+  function onTile(tile) {
+    setSlots({ service: tile.service, category: tile.category });
+    onMic();
+  }
+
+  function onChoose(vendorId) {
+    chosen.current = resultsRef.current.ranked.find((e) => e.vendor.id === vendorId);
+    setStage('confirm');
+    setSay('');
+  }
+
+  async function onSample() {
+    setError('');
+    try {
+      const { id, slots: s } = await api.sample();
+      setSample(true);
+      setSlots(s);
+      setMissing([]);
+      setStage('readback');
+      setSay('Sample: veg tent and catering for 50 people, tomorrow evening, Kukatpally, under ₹40,000. Shall I start calling?');
+      requestId.current = id;
+      setTimeout(startSampleCalling, 3000);
+    } catch (e) {
+      showError(e);
+    }
+  }
+
+  function startSampleCalling() {
+    if (stageRef.current !== 'readback' || !requestId.current) return;
+    setStage('calling');
+    openEvents(requestId.current);
+  }
+
+  function reset() {
+    closeEvents.current?.();
+    player.current.stop();
+    requestId.current = null;
+    chosen.current = null;
+    lastQuestion.current = null;
+    setSlots({});
+    setMissing([]);
+    setVendors([]);
+    setCalls([]);
+    setResults(null);
+    setBooking(null);
+    setSay('');
+    setHeard('');
+    setSample(false);
+    setStage('home');
+    setMicState('idle');
+  }
+
+  // ---------- render ----------
+
+  const voiceProps = { micState, level, heard, live, onMic };
+  return (
+    <main className="app">
+      <header className="top">
+        <button className="brand" onClick={reset}>Call Chey</button>
+        {sample && <span className="badge">Sample run · example data, not live</span>}
+      </header>
+
+      {status && !status.voiceReady && !sample && <Banner tone="warn">Voice is off: key not set (SARVAM_API_KEY).</Banner>}
+      {status && status.voiceReady && !status.callsReady && !sample && (
+        <Banner tone="warn">Calling is off: key not set (GOOGLE_MAPS_API_KEY / BOLNA_API_KEY / BOLNA_AGENT_ID).</Banner>
+      )}
+      {error && <Banner tone="error">{error}</Banner>}
+
+      {stage === 'home' && (
+        <Home
+          {...voiceProps}
+          area={area}
+          onTile={onTile}
+          activeRequest={null}
+          showSample={status ? !status.callsReady || !status.voiceReady : false}
+          onSample={onSample}
+        />
+      )}
+      {stage === 'readback' && (
+        <Readback {...voiceProps} slots={slots} missing={missing} say={say} budgetFlag={budgetFlag} onConfirm={startCalling} />
+      )}
+      {stage === 'calling' && (
+        <Calling vendors={vendors} calls={calls} message={callMessage} testMode={testMode} onStop={() => stopEverything()} />
+      )}
+      {stage === 'results' && results && <Results {...voiceProps} results={results} say={say} onChoose={onChoose} />}
+      {stage === 'confirm' && chosen.current && (
+        <Confirm
+          {...voiceProps}
+          entry={chosen.current}
+          say={say}
+          booking={booking}
+          onYes={book}
+          onNo={() => setStage('results')}
+        />
+      )}
+      {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} />}
+    </main>
+  );
+}

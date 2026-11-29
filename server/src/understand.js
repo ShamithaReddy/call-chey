@@ -1,0 +1,152 @@
+// Turns one spoken sentence into: what the user wants (intent), updated slots,
+// and what the app should say back (in the user's language).
+import { chatJson, chatText } from './llm.js';
+import { parseAmount } from './numbers.js';
+import { CATEGORIES, mergeSlots, missingFields, nextQuestion, readBackText } from './slots.js';
+
+const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'bas', 'cancel', 'band karo', 'vaddu'];
+const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'achha', 'avunu', 'sare', 'sari', 'ji', 'yes yes'];
+
+const LANGUAGE_NAMES = { 'te-IN': 'Telugu', 'hi-IN': 'Hindi', 'en-IN': 'English' };
+
+function normalise(text) {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, ' ').replace(/\s+/g, ' ').trim();
+}
+
+/** Cheap checks that don't need the LLM. Returns an intent or null. */
+export function quickIntent(transcript, { duringPlayback = false } = {}) {
+  const t = normalise(transcript);
+  if (!t || t.length < 2) return 'unclear';
+  const words = t.split(' ');
+  if (words.length <= 3 && STOP_WORDS.some((w) => t === w || t.startsWith(`${w} `) || t.endsWith(` ${w}`))) return 'stop';
+  if (duringPlayback && words.length <= 2 && words.every((w) => BACKCHANNELS.includes(w))) return 'backchannel';
+  return null;
+}
+
+const SYSTEM = `You understand short voice requests from people in Hyderabad who want to book a local service
+(tent, catering, tempo/movers, plumber, painter, electrician...). They mix Telugu, Hindi and English.
+
+Return JSON:
+{
+  "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "other",
+  "slotUpdates": {
+    "service": short English name of the service, e.g. "tent and veg catering",
+    "category": one of ${CATEGORIES.join(', ')},
+    "when": when they need it, in English as they said it, e.g. "tomorrow evening, ready by 6 pm",
+    "area": locality name, e.g. "Kukatpally",
+    "destination": only for tempo/moving,
+    "headcount": integer number of people,
+    "food": "veg" | "nonveg",
+    "budget": integer rupees (40 thousand = 40000, 1.5 lakh = 150000, nalabhai velu = 40000),
+    "details": any other useful detail in English
+  },
+  "choiceIndex": 1-based number of the vendor they picked, or null
+}
+Rules:
+- Only include slotUpdates fields the user actually said in THIS sentence.
+- "confirm" = yes / avunu / haan / sare / start / go ahead / book it. "deny" = no / kaadu / nahi without new details.
+- A sentence that changes one detail ("no, 60 people") is "correction" with only that field.
+- In the results stage, "book the second one" / "rendo vaadini book chey" is "choose_vendor" with choiceIndex 2.
+- "repu" = tomorrow, "sayantram" = evening, "mandiki" = for people, "kavali" = need, "lopu" = under/within.`;
+
+function englishReply({ intent, stage, slots, choice }) {
+  if (intent === 'unclear') return "It's a bit noisy. Can you say that again?";
+  if (intent === 'stop') return 'Okay, I have stopped.';
+
+  if (stage === 'results' || stage === 'confirm') {
+    if (intent === 'choose_vendor' && choice) {
+      return `${choice.name}, ${choice.priceText}. Shall I call them to confirm the booking?`;
+    }
+    if (intent === 'confirm' && stage === 'confirm') return 'Okay, calling them to confirm now.';
+    if (intent === 'deny') return 'Okay, not booking. Which one would you like instead?';
+    return 'Which vendor should I book? You can say, book the first one.';
+  }
+
+  const q = nextQuestion(slots);
+  if (intent === 'deny' && !q) return 'What should I change?';
+  if (intent === 'confirm' && !q) return 'Okay, calling vendors now.';
+  if (q) return q.question;
+  return `${readBackText(slots)}. Shall I start calling?`;
+}
+
+export async function translate(text, language) {
+  if (language === 'en-IN') return text;
+  const name = LANGUAGE_NAMES[language] ?? 'English';
+  const out = await chatText(
+    [
+      {
+        role: 'system',
+        content: `Translate the app's reply into natural, polite spoken ${name}, the way people in Hyderabad talk.
+Write it in ${name} script. Keep numbers as digits, keep the ₹ sign, keep shop and place names in English letters.
+Reply with only the translated sentence.`,
+      },
+      { role: 'user', content: text },
+    ],
+    { temperature: 0.3, maxTokens: 300 },
+  );
+  return out.replace(/<think>[\s\S]*?<\/think>/g, '').trim() || text;
+}
+
+/**
+ * @param {object} input
+ * @param {string} input.transcript  what Sarvam heard
+ * @param {string} input.language    te-IN | hi-IN | en-IN
+ * @param {string} input.stage       home | readback | results | confirm
+ * @param {object} input.slots       current slots
+ * @param {Array}  input.options     results stage: [{name, priceText}] in the order shown
+ * @param {boolean} input.duringPlayback  true if the user interrupted the app (barge-in)
+ */
+export async function understand({ transcript, language, stage, slots, options = [], duringPlayback = false }) {
+  let intent = quickIntent(transcript, { duringPlayback });
+  let nextSlots = mergeSlots(slots);
+  let choiceIndex = null;
+  let budgetFlag = false;
+
+  if (intent === 'backchannel') {
+    return { intent, transcript, language, slots: nextSlots, missing: missingFields(nextSlots), say: '', sayEnglish: '' };
+  }
+
+  if (!intent) {
+    const context = {
+      stage,
+      currentSlots: nextSlots,
+      options: stage === 'results' ? options.map((o, i) => `${i + 1}. ${o.name} ${o.priceText}`) : undefined,
+    };
+    const parsed = await chatJson(SYSTEM, `Context: ${JSON.stringify(context)}\nUser said: "${transcript}"`);
+    intent = parsed.intent ?? 'other';
+    const updates = parsed.slotUpdates ?? {};
+
+    // Numbers safety net: if we can clearly read an amount, trust it over the LLM.
+    const spokenAmount = parseAmount(transcript);
+    if (spokenAmount && spokenAmount >= 500 && ['new_request', 'correction'].includes(intent)) {
+      if (updates.budget && Number(updates.budget) !== spokenAmount) budgetFlag = true;
+      updates.budget = spokenAmount;
+    }
+    if (intent === 'new_request' && stage === 'home') nextSlots = mergeSlots(slots, updates);
+    else nextSlots = mergeSlots(nextSlots, updates);
+
+    if (Number.isInteger(parsed.choiceIndex) && parsed.choiceIndex >= 1 && parsed.choiceIndex <= options.length) {
+      choiceIndex = parsed.choiceIndex;
+      intent = 'choose_vendor';
+    } else if (intent === 'choose_vendor') {
+      intent = 'other';
+    }
+  }
+
+  const choice = choiceIndex ? options[choiceIndex - 1] : null;
+  const sayEnglish = englishReply({ intent, stage, slots: nextSlots, choice });
+  const say = await translate(sayEnglish, language).catch(() => sayEnglish);
+
+  return {
+    intent,
+    transcript,
+    language,
+    slots: nextSlots,
+    missing: missingFields(nextSlots),
+    readBack: readBackText(nextSlots),
+    choiceIndex,
+    budgetFlag,
+    say,
+    sayEnglish,
+  };
+}
