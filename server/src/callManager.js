@@ -24,13 +24,17 @@ const OUTCOME_TO_UI = {
 
 function userDataFor(request, vendor, mode, agreedPrice = '') {
   const s = request.slots;
+  const budget = s.budget ? String(s.budget) : 'not fixed';
+  // Sent under both names: our prompt uses {when}/{budget}, Bolna's generated prompt uses {date_time}/{customer_budget}.
   return {
     mode,
     vendor_name: vendor.name,
     requirement: requirementText(s),
     when: s.when ?? '',
+    date_time: s.when ?? '',
     area: s.area ?? '',
-    budget: s.budget ? String(s.budget) : 'not fixed',
+    budget,
+    customer_budget: budget,
     language_hint: process.env.CALL_START_LANGUAGE || 'Telugu',
     agreed_price: agreedPrice ? String(agreedPrice) : '',
   };
