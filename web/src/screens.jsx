@@ -78,6 +78,7 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
         ))}
       </div>
       {budgetFlag && <Banner tone="warn">Please check the budget: I heard {rupees(slots.budget)}.</Banner>}
+      {slots.later && <Banner tone="info">Next after this: {slots.later}</Banner>}
       {say && <p className="say">🔊 {say}</p>}
       <Heard heard={heard} live={live} />
       <div className="row">
@@ -162,7 +163,7 @@ function LiveCallCard({ vendor, call, testMode, now }) {
       {call.lines?.length ? (
         <Conversation lines={call.lines} max={4} />
       ) : (
-        talking && <p className="live-wait">Live conversation will appear here…</p>
+        talking && <p className="live-wait">The full conversation appears here as soon as the call ends.</p>
       )}
     </article>
   );
@@ -299,7 +300,7 @@ export function Confirm({ entry, say, micState, level, onMic, onYes, onNo, booki
   );
 }
 
-export function Summary({ booking, slots, onNew }) {
+export function Summary({ booking, slots, onNew, onLater }) {
   const ok = booking.status === 'confirmed';
   const text = `Booked via Call Chey: ${booking.vendor.name}, ${rupees(booking.price)}. ${slots.service ?? ''}, ${slots.when ?? ''}, ${slots.area ?? ''}. Vendor phone: ${booking.vendor.phone}`;
   return (
@@ -316,6 +317,9 @@ export function Summary({ booking, slots, onNew }) {
         <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
           Share on WhatsApp
         </a>
+      )}
+      {slots.later && (
+        <button className="primary" onClick={onLater}>Next: find a {slots.later} →</button>
       )}
       <button className="link-button" onClick={onNew}>Start a new request</button>
     </section>

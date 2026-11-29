@@ -450,7 +450,10 @@ export default function App() {
     player.current.stop();
     mic.current.stop();
     if (stageRef.current === 'calling' && requestId.current) {
-      api.stop(requestId.current).catch(() => {});
+      api
+        .stop(requestId.current)
+        .then((r) => r?.message && setToast({ title: '■ Stopped', body: r.message }))
+        .catch(() => {});
       setStage('readback');
     }
     setMicState('idle');
@@ -529,6 +532,17 @@ export default function App() {
     openEvents(requestId.current);
   }
 
+  /** After a booking: start the second service the user asked for ("catering and electrician"). */
+  function startLater() {
+    const later = slotsRef.current.later;
+    const keep = { when: slotsRef.current.when, area: slotsRef.current.area };
+    reset();
+    setSlots({ ...keep, service: later });
+    setStage('readback');
+    setMissing(['budget']);
+    speak(`Now the ${later}. What is your budget for this? You can also say no budget.`, { listenAfter: true });
+  }
+
   function reset() {
     closeEvents.current?.();
     player.current.stop();
@@ -600,7 +614,7 @@ export default function App() {
           onNo={() => setStage('results')}
         />
       )}
-      {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} />}
+      {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} onLater={startLater} />}
       {micState !== 'idle' && (
         <div className="stopbar" role="region" aria-label="Conversation controls">
           <span className="stopbar-state">

@@ -2,7 +2,7 @@
 // and what the app should say back (in the user's language).
 import { chatJson, chatText } from './llm.js';
 import { parseAmount } from './numbers.js';
-import { CATEGORIES, mergeSlots, missingFields, nextQuestion, readBackText } from './slots.js';
+import { CATEGORIES, inferCategory, mergeSlots, missingFields, nextQuestion, readBackText } from './slots.js';
 
 const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'cancel', 'band karo'];
 const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'achha', 'avunu', 'sare', 'sari', 'ji', 'yes yes'];
@@ -14,19 +14,44 @@ const BOTH_FOOD = /both|dono|donon|rendu|rendoo|రెండు|రెండూ|
 const PEOPLE_WORDS = /people|persons|members|guests|mandi|mandiki|log|logon|logo|మంది|मंदी|लोग|लोगों|पीपल/i;
 const GREETING = /^(hello|hi|hey|namaste|namaskaram|namaskar|హలో|नमस्ते|నమస్కారం)[.!? ]*$/i;
 
+const NEAR_WORDS = /\b(near|nearby|daggara|daggira|paas|ke paas|lo|mein|side)\b|దగ్గర|దగ్గరలో|లో|के पास|पास|में/giu;
+const SAME_VENDOR = [['tent', 'catering']]; // one vendor often does both
+
+/** "catering and electrician" -> first one now, the other later. Returns the later one or null. */
+function splitServices(updates) {
+  if (!updates.service) return null;
+  const parts = String(updates.service).split(/\s*(?:,|\band\b|&|\+|aur|inka|ఇంకా)\s*/i).filter(Boolean);
+  if (parts.length < 2) return null;
+  const cats = parts.map((x) => inferCategory(x));
+  const distinct = [...new Set(cats.filter(Boolean))];
+  if (distinct.length < 2) return null;
+  if (distinct.length === 2 && SAME_VENDOR.some(([a, b]) => distinct.includes(a) && distinct.includes(b))) return null;
+  updates.service = parts[0];
+  updates.category = cats[0] ?? undefined;
+  return parts.slice(1).join(' and ');
+}
+
 /** Keep only updates the user really said; the LLM sometimes fills gaps with guesses. */
 function guardUpdates(updates, transcript, pendingField, slots) {
   const t = transcript.toLowerCase();
+  // Area: drop "near"-type words and any non-English script left inside it.
+  if (updates.area) {
+    let a = String(updates.area).replace(NEAR_WORDS, ' ');
+    if (/[a-z]/i.test(a)) a = a.replace(/[^\p{Script=Latin}\d ,.-]/gu, ' ');
+    updates.area = a.replace(/\s*,\s*/g, ', ').replace(/\s{2,}/g, ' ').replace(/^[ ,]+|[ ,]+$/g, '');
+    if (!updates.area) delete updates.area;
+  }
   // Food is only set when food words were actually said ("No." must not become "veg").
-  if (pendingField === 'food' && BOTH_FOOD.test(t)) updates.food = 'both';
+  const saysTwo = /^\s*(2|rendu|రెండు)\b|\b2\s*(కావాలి|kavali|chahiye|चाहिए)/i.test(t);
+  if (pendingField === 'food' && (BOTH_FOOD.test(t) || saysTwo)) updates.food = 'both';
   else if (updates.food && !FOOD_WORDS.test(t)) delete updates.food;
   // A number said while answering another question is not a new headcount ("2 kavali" for veg+non-veg).
   if (updates.headcount && slots.headcount && pendingField !== 'headcount' && !PEOPLE_WORDS.test(t)) delete updates.headcount;
   // The area must be the place the user said, never a "similar" famous one (Kokapet must not become Kukatpally).
   if (updates.area) {
     const said = t.replace(/[^\p{L}\p{N} ]/gu, ' ');
-    const key = String(updates.area).toLowerCase().slice(0, 4);
-    if (!said.includes(key)) {
+    const key = String(updates.area).toLowerCase().replace(/[^a-z]/g, '').slice(0, 4);
+    if (key && !said.replace(/[^a-z]/g, '').includes(key)) {
       const words = transcript.replace(/[.,!?]/g, '').trim().split(/\s+/);
       if (pendingField === 'area' && words.length <= 3) updates.area = words.join(' ');
       else delete updates.area;
@@ -44,7 +69,7 @@ function normalise(text) {
 /** Cheap checks that don't need the LLM. Returns an intent or null. */
 export function quickIntent(transcript, { duringPlayback = false } = {}) {
   const t = normalise(transcript);
-  if (!t || t.length < 2) return 'unclear';
+  if (!t || (t.length < 2 && !/\d/.test(t))) return 'unclear';
   const words = t.split(' ');
   if (words.length <= 3 && STOP_WORDS.some((w) => t === w || t.startsWith(`${w} `) || t.endsWith(` ${w}`))) return 'stop';
   if (duringPlayback && words.length <= 2 && words.every((w) => BACKCHANNELS.includes(w))) return 'backchannel';
@@ -61,9 +86,9 @@ Return JSON:
     "service": short English name of the service only, e.g. "tent and catering". Never add veg/non-veg or numbers here,
     "category": one of ${CATEGORIES.join(', ')},
     "when": when they need it, translated to English, e.g. "tomorrow evening, ready by 6 pm" (repu = tomorrow, ellundi = day after tomorrow, kal = tomorrow/yesterday by context, parson = day after tomorrow, sayantram/shaam = evening, raatri/raat = night, podduna/subah = morning),
-    "area": the locality name exactly as the user said it (e.g. "Kokapet", "Miyapur"). Never replace it with a different, better-known locality,
+    "area": the locality name(s) exactly as the user said them, in English letters, without words like near/daggara/దగ్గర/paas/lo (e.g. "Attapur, Upparpally, Hyderabad"). Never replace it with a different, better-known locality,
     "destination": only for tempo/moving,
-    "headcount": integer number of people,
+    "headcount": integer number of people (for a range like 10-15, use the larger number),
     "food": "veg" | "nonveg" | "both" (only if they said it),
     "budget": integer rupees (40 thousand = 40000, 1.5 lakh = 150000, nalabhai velu = 40000),
     "noBudget": true only if they say there is no fixed budget ("no budget", "any price", "budget ledu", "koi budget nahi", "you decide"),
@@ -138,6 +163,7 @@ export async function understand({ transcript, language, stage, slots, options =
   let nextSlots = mergeSlots(slots);
   let choiceIndex = null;
   let budgetFlag = false;
+  let laterNote = '';
 
   if (intent === 'backchannel') {
     return { intent, transcript, language, slots: nextSlots, missing: missingFields(nextSlots), say: '', sayEnglish: '' };
@@ -154,6 +180,12 @@ export async function understand({ transcript, language, stage, slots, options =
     const parsed = await chatJson(SYSTEM, `Context: ${JSON.stringify(context)}\nUser said: "${transcript}"`);
     intent = parsed.intent ?? 'other';
     const updates = guardUpdates(parsed.slotUpdates ?? {}, transcript, pending?.field, nextSlots);
+    const later = splitServices(updates);
+    if (later) {
+      updates.later = later;
+      delete updates.details; // details usually describe both services; keep this request clean
+      laterNote = `I'll do one at a time. First ${updates.service}, then I'll help you with the ${later}. `;
+    }
     if (stage === 'home' && GREETING.test(transcript.trim())) intent = 'greeting';
 
     // Numbers safety net: if we can clearly read an amount, trust it over the LLM.
@@ -186,7 +218,7 @@ export async function understand({ transcript, language, stage, slots, options =
   }
 
   const choice = choiceIndex ? options[choiceIndex - 1] : null;
-  const sayEnglish = englishReply({ intent, stage, slots: nextSlots, choice, hasOptions: options.length > 0 });
+  const sayEnglish = laterNote + englishReply({ intent, stage, slots: nextSlots, choice, hasOptions: options.length > 0 });
   const say = await translate(sayEnglish, language).catch(() => sayEnglish);
 
   return {

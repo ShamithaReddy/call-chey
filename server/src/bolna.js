@@ -39,6 +39,11 @@ export async function startCall({ phone, userData }) {
   return data.execution_id;
 }
 
+/** Cancels a call that is still queued or ringing (Bolna can't stop a connected call). */
+export async function stopCall(executionId) {
+  return bolnaFetch(`/call/${executionId}/stop`, { method: 'POST' });
+}
+
 /** Current state of a call: status, transcript, recording, etc. */
 export async function getExecution(executionId) {
   return bolnaFetch(`/executions/${executionId}`);

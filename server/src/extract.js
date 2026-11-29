@@ -2,7 +2,7 @@
 import { chatJson } from './llm.js';
 import { findAmounts } from './numbers.js';
 
-const OUTCOMES = ['quoted', 'no_fixed_price', 'unavailable', 'needs_user', 'declined', 'alt_offer', 'confirmed', 'not_confirmed'];
+const OUTCOMES = ['no_response', 'quoted', 'no_fixed_price', 'unavailable', 'needs_user', 'declined', 'alt_offer', 'confirmed', 'not_confirmed'];
 
 const SYSTEM = `You read a phone call transcript between an AI assistant ("assistant") and a local vendor ("user")
 in Hyderabad. The vendor may speak Telugu, Hindi, Urdu or English. Extract what the vendor offered.
@@ -37,6 +37,10 @@ More rules:
 - In a confirmation call (mode confirm), use "confirmed" if the vendor agreed to the booking at the price, else "not_confirmed".`;
 
 export async function extractQuote({ transcript, requirement, budget, mode = 'quote' }) {
+  // Picked up but never said a word (Lakshmi asked "are you still there?" and hung up).
+  if (transcript && !/^user:\s*\S/m.test(transcript)) {
+    return { outcome: 'no_response', totalPrice: null, includes: [], excludes: [], catch: 'Picked up but did not speak', altOffer: null };
+  }
   if (!transcript || transcript.trim().length < 10) {
     return { outcome: 'no_fixed_price', totalPrice: null, includes: [], excludes: [], catch: 'Call ended before a price', altOffer: null };
   }

@@ -55,6 +55,7 @@ export function emptySlots() {
     budget: null,
     noBudget: false,
     details: null,
+    later: null, // a second service the user asked for, handled after this one
   };
 }
 

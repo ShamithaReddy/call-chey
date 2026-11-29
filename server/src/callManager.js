@@ -2,7 +2,7 @@
 // polls each one, retries a no-answer once, reads the quote from each transcript,
 // and announces the ranked results. Every step is pushed to the phone over SSE.
 import { config } from './config.js';
-import { startCall, getExecution, getConversation, toUiStatus, isFinal } from './bolna.js';
+import { startCall, stopCall, getExecution, getConversation, toUiStatus, isFinal } from './bolna.js';
 import { emit } from './events.js';
 import { extractQuote } from './extract.js';
 import { searchVendors } from './places.js';
@@ -14,6 +14,7 @@ import { translate } from './understand.js';
 import { logEvent } from './log.js';
 
 const OUTCOME_TO_UI = {
+  no_response: 'no_answer',
   quoted: 'quoted',
   needs_user: 'needs_you',
   no_fixed_price: 'no_price',
@@ -168,6 +169,14 @@ export async function applyExecution(request, call, exec) {
       budget: request.slots.budget,
       mode: call.mode,
     });
+    if (call.quote.outcome === 'no_response' && call.mode === 'quote' && call.attempts < 2 && request.status === 'calling') {
+      call.uiStatus = 'retrying';
+      call.live = false;
+      emitCall(request, call);
+      pump(request);
+      call.timer = setTimeout(() => enqueue(request, call), config.calls.retryNoAnswerAfterMs);
+      return;
+    }
     finishCall(request, call, OUTCOME_TO_UI[call.quote.outcome] ?? 'no_price');
   } catch (err) {
     console.error('[calls] extract failed:', err.message);
@@ -281,8 +290,21 @@ export async function startRequest(request) {
 
 export function stopRequest(request) {
   request.status = 'stopped';
-  for (const call of request.calls) clearTimeout(call.timer);
-  emit(request.id, 'stopped', { message: 'Stopped. Calls already connected will end on their own.' });
+  let connected = 0;
+  for (const call of request.calls) {
+    clearTimeout(call.timer);
+    if (call.executionId && !call.done) {
+      // Bolna can cancel a call that hasn't connected yet; a connected call finishes on its own.
+      if (['ringing', 'queued'].includes(call.uiStatus)) stopCall(call.executionId).catch(() => {});
+      else connected += 1;
+    }
+  }
+  const message = connected
+    ? `Stopped. ${connected} call${connected > 1 ? 's are' : ' is'} already connected and will end on its own within 2 minutes.`
+    : 'Stopped. No more calls will be made.';
+  logEvent('stopped', { request: request.id, connected });
+  emit(request.id, 'stopped', { message });
+  return { message };
 }
 
 export async function bookVendor(request, vendorId) {

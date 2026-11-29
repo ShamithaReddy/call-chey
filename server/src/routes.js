@@ -121,9 +121,11 @@ api.post(
   '/requests/:id/stop',
   wrap(async (req, res) => {
     const request = loadRequest(req);
-    if (!request.sample) stopRequest(request);
-    else request.status = 'stopped';
-    res.json({ ok: true });
+    if (request.sample) {
+      request.status = 'stopped';
+      return res.json({ ok: true, message: 'Stopped.' });
+    }
+    res.json({ ok: true, ...stopRequest(request) });
   }),
 );
 
