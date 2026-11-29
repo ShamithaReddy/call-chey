@@ -78,6 +78,7 @@ export default function App() {
   const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
   // Clickable sample run: { mode, idx, chosenId }. Nothing advances on its own.
   const [demo, setDemo, demoRef] = useStateRef(null);
+  const [pausedDemo, setPausedDemo] = useState(null); // where the sample run was when the user went live
   const [toast, setToast] = useState(null);
   const [turns, setTurns] = useState([]); // what the user said and how it was understood (demo panel)
   const framed = useFramed();
@@ -733,7 +734,24 @@ export default function App() {
     return demoGo(d.idx + 1, patch); // taps that just move the story forward
   }
 
+  /** Leave the sample for the real app at any step, remembering the step to come back to. */
+  function tryLive() {
+    setPausedDemo(demoRef.current);
+    reset();
+    setTimeout(() => document.querySelector('[data-target="mic"]')?.focus(), 50);
+  }
+
+  function resumeDemo() {
+    const d = pausedDemo;
+    if (!d) return;
+    setPausedDemo(null);
+    reset();
+    setDemo(d);
+    applyFrame(demoFrames(d)[d.idx], d);
+  }
+
   function startDemo(mode = settingsRef.current.callMode) {
+    setPausedDemo(null);
     reset();
     const d = { mode: mode === 'sequential' ? 'sequential' : 'parallel', idx: 0, chosenId: null };
     setDemo(d);
@@ -777,6 +795,8 @@ export default function App() {
     setSample(false);
     setTurns([]);
     greeted.current = false;
+    setToast(null);
+    setError('');
     setDemo(null);
     setStage('home');
     setMicState('idle');
@@ -804,7 +824,9 @@ export default function App() {
       demo={demo ? { ...demo, frames: demoFrames(demo) } : null}
       onSample={() => startDemo()}
       onReset={() => (demoRef.current ? startDemo(demoRef.current.mode) : reset())}
-      onExitDemo={reset}
+      onExitDemo={tryLive}
+      pausedDemo={pausedDemo ? { idx: pausedDemo.idx, total: demoFrames(pausedDemo).length, mode: pausedDemo.mode } : null}
+      onResumeDemo={resumeDemo}
       onDemoNext={() => demoGo(demoRef.current.idx + 1)}
       onDemoBack={() => demoGo(demoRef.current.idx - 1)}
       onDemoJump={(id) => demoJump(id)}

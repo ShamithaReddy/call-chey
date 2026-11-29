@@ -247,9 +247,9 @@ function bookingFrames(calling, res, calls) {
       booking: { vendor: sriSai.vendor, price: 32000, status: 'calling' },
     },
     {
-      ...calling, id: 'booked', focus: 'whatsapp', label: 'Booked', stage: 'summary', name: 'Booked',
+      ...calling, id: 'booked', label: 'Booked', stage: 'summary', name: 'Booked',
       note: 'The vendor confirmed. The user gets their number, the agreed price, and a WhatsApp summary to share.',
-      tip: 'Tap “Share on WhatsApp”, or Start over in this panel.',
+      tip: 'Start again, or try it live with your own voice.',
       toast: { title: 'Sri Sai Tent House confirmed', body: 'Your booking is confirmed.' },
       calls, results: res, chosenId: 'v1',
       booking: { vendor: sriSai.vendor, price: 32000, status: 'confirmed', say: 'Booked. Sri Sai Tent House confirmed ₹32,000. I have put their number on screen.' },
