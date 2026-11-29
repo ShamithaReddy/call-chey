@@ -42,6 +42,9 @@ export default function App() {
   const location = useRef(null);
   const requestId = useRef(null);
   const chosen = useRef(null);
+  // Bumped whenever the user stops the conversation, so any listen/speak already in flight
+  // is ignored instead of carrying on by itself.
+  const session = useRef(0);
 
   const [status, setStatus] = useState(null);
   const [stage, setStage, stageRef] = useStateRef('home');
@@ -117,6 +120,10 @@ export default function App() {
     return () => closeEvents.current?.();
   }, []);
 
+  useEffect(() => {
+    api.log('stage', { stage });
+  }, [stage]);
+
   const voiceReady = () => Boolean(statusRef.current?.voiceReady) && !sampleRef.current;
 
   // ---------- microphone ----------
@@ -164,6 +171,7 @@ export default function App() {
 
   async function speak(text, { pace = 1, listenAfter = false, language } = {}) {
     if (!text) return;
+    const my = session.current;
     setSay(text);
     if (!voiceReady()) {
       setMicState('idle');
@@ -181,6 +189,7 @@ export default function App() {
     let blob;
     try {
       blob = await api.speak(text, language ?? languageRef.current, pace);
+      if (my !== session.current) return;
     } catch (e) {
       setError(e.key ? `Voice is off: ${e.key} is not set.` : `Could not speak: ${e.message}`);
       setMicState('idle');
@@ -206,18 +215,21 @@ export default function App() {
     if (mic.current.ready) arm();
     const how = await player.current.play(blob);
     stopWatch();
-    if (interrupted || how === 'stopped') return;
+    if (interrupted || how === 'stopped' || my !== session.current) return;
     if (autoListen) await turn();
     else setMicState('idle');
   }
 
   /** The user talked over the app. Returns "resume" if it was just "hmm / ok / avunu". */
   async function onBargeIn() {
+    const my = session.current;
     const { blob } = await listen();
+    if (my !== session.current) return 'handled';
     if (!blob) return 'resume';
     setMicState('thinking');
     try {
       const r = await api.understand(blob, conversationState(true));
+      if (my !== session.current) return 'handled';
       if (r.intent === 'backchannel') return 'resume';
       player.current.stop();
       await handleResult(r);
@@ -241,7 +253,9 @@ export default function App() {
   }
 
   async function turn() {
+    const my = session.current;
     const { blob } = await listen();
+    if (my !== session.current) return; // stopped while listening: drop what was recorded
     if (!blob) {
       api.log('no_speech', { stage: stageRef.current, repeated: repeats.current });
       // 8 s of silence: repeat the question once, slower; then wait for a tap.
@@ -257,11 +271,23 @@ export default function App() {
     setMicState('thinking');
     try {
       const r = await api.understand(blob, conversationState());
+      if (my !== session.current) return;
       await handleResult(r);
     } catch (e) {
       showError(e);
       setMicState('idle');
     }
+  }
+
+  /** The Stop button: ends listening and speaking right now. Calls already placed keep going. */
+  function stopTalking() {
+    session.current += 1;
+    player.current.stop();
+    mic.current.stop();
+    setMicState('idle');
+    setLive('');
+    setLevel(0);
+    api.log('stop_talking', { stage: stageRef.current });
   }
 
   async function handleResult(r) {
@@ -420,6 +446,7 @@ export default function App() {
 
   function stopEverything(text) {
     api.log('stop', { stage: stageRef.current, by: text ? 'voice' : 'button' });
+    session.current += 1;
     player.current.stop();
     mic.current.stop();
     if (stageRef.current === 'calling' && requestId.current) {
@@ -456,10 +483,7 @@ export default function App() {
   async function onMic() {
     setError('');
     if (micState === 'listening') return mic.current.stop();
-    if (micState === 'speaking') {
-      player.current.stop();
-      return turn();
-    }
+    if (micState === 'speaking') return stopTalking();
     if (!statusRef.current?.voiceReady) {
       setError('Voice is off: SARVAM_API_KEY is not set on the server. You can watch the sample run instead.');
       return;
@@ -577,6 +601,14 @@ export default function App() {
         />
       )}
       {stage === 'summary' && booking && <Summary booking={booking} slots={slots} onNew={reset} />}
+      {micState !== 'idle' && (
+        <div className="stopbar" role="region" aria-label="Conversation controls">
+          <span className="stopbar-state">
+            {micState === 'listening' ? '🎙 Listening…' : micState === 'speaking' ? '🔊 Speaking…' : '⏳ Thinking…'}
+          </span>
+          <button className="stopbar-btn" onClick={stopTalking}>■ Stop</button>
+        </div>
+      )}
       {settings.typing && ['home', 'readback', 'results', 'confirm'].includes(stage) && (
         <TypeBox busy={micState === 'thinking'} onSend={onType} />
       )}

@@ -38,7 +38,9 @@ api.post(
     if (req.file) {
       const heard = await transcribe(req.file.buffer, req.file.mimetype);
       transcript = heard.transcript;
-      if (heard.transcript) language = heard.language;
+      const words = heard.transcript.split(/\s+/).filter(Boolean).length;
+      const shortEnglish = heard.language === 'en-IN' && words <= 3 && state.language && state.language !== 'en-IN';
+      if (heard.transcript && !shortEnglish) language = heard.language;
     } else {
       requireKey(config.sarvam.apiKey, 'SARVAM_API_KEY');
     }

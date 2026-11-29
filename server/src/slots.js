@@ -41,6 +41,8 @@ const QUESTIONS = {
   budget: 'What is your budget for this? You can also say no budget.',
 };
 
+const FOOD_LABEL = { veg: 'veg', nonveg: 'non-veg', both: 'veg and non-veg' };
+
 export function emptySlots() {
   return {
     service: null,
@@ -75,7 +77,7 @@ export function mergeSlots(current, update = {}) {
       next.category = CATEGORIES.includes(v) ? v : 'other';
     } else if (key === 'food') {
       const f = String(v).toLowerCase();
-      next.food = f.includes('non') ? 'nonveg' : f.includes('veg') ? 'veg' : next.food;
+      next.food = f.includes('both') ? 'both' : f.includes('non') ? 'nonveg' : f.includes('veg') ? 'veg' : next.food;
     } else {
       next[key] = String(v).trim();
     }
@@ -107,7 +109,7 @@ export function readBackText(slots) {
   const parts = [];
   let what = slots.service ?? 'your request';
   if (slots.food && slots.category === 'catering' && !/veg/i.test(what)) {
-    what = `${slots.food === 'veg' ? 'veg' : 'non-veg'} ${what}`;
+    what = `${FOOD_LABEL[slots.food]} ${what}`;
   }
   if (slots.headcount) what += ` for ${slots.headcount} people`;
   parts.push(what);
@@ -122,7 +124,7 @@ export function readBackText(slots) {
 export function requirementText(slots) {
   let text = slots.service ?? 'a service';
   if (slots.category === 'catering' && slots.food && !/veg/i.test(text)) {
-    text = `${slots.food === 'veg' ? 'veg' : 'non-veg'} ${text}`;
+    text = `${FOOD_LABEL[slots.food]} ${text}`;
   }
   if (slots.headcount) text += ` for ${slots.headcount} people`;
   if (slots.destination) text += `, from ${slots.area} to ${slots.destination}`;

@@ -24,7 +24,8 @@ Rules:
   if they ask for an advance, or if the price changed during the call. Put extras in "excludes", the advance in "catch".
 - If the vendor quoted per plate / per hour, multiply by the quantity in the requirement for totalPrice.
 - If the price changed during the call, use the LAST price the vendor agreed to, and set priceChanged true.
-- "needs_user": vendor wants to talk to the real customer or refuses to talk to an assistant.
+- "needs_user": ONLY if the vendor explicitly asks to speak to the real customer, or refuses to talk to an AI/assistant.
+- "declined": the vendor said they are busy, it's not a good time, call later, or simply "no" to talking. Put the reason in "catch" (e.g. "busy, said call later").
 - "no_fixed_price": ONLY if the vendor gave no price at all ("come and see", "depends", "can't say on phone").
 
 Example: vendor says "550 per plate, tent 8000" then later "33,000 final, GST extra, advance 5000"

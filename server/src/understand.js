@@ -9,6 +9,32 @@ const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'a
 
 const NO_BUDGET = /no budget|not fixed|any (price|budget)|budget (ledu|nahi|nahin|ledhu)|koi budget nahi|you decide|meeru cheppandi|aap batao|ఏదైనా|బడ్జెట్ లేదు|कोई बजट नहीं/i;
 
+const FOOD_WORDS = /veg|vegetarian|non|chicken|mutton|fish|egg|both|dono|rendu|రెండు|శాకాహార|మాంసాహార|शाकाहारी|मांसाहारी|दोनों/i;
+const BOTH_FOOD = /both|dono|donon|rendu|రెండు|దోనో|दोनों|veg and non|veg aur non/i;
+const PEOPLE_WORDS = /people|persons|members|guests|mandi|mandiki|log|logon|logo|మంది|मंदी|लोग|लोगों|पीपल/i;
+const GREETING = /^(hello|hi|hey|namaste|namaskaram|namaskar|హలో|नमस्ते|నమస్కారం)[.!? ]*$/i;
+
+/** Keep only updates the user really said; the LLM sometimes fills gaps with guesses. */
+function guardUpdates(updates, transcript, pendingField, slots) {
+  const t = transcript.toLowerCase();
+  // Food is only set when food words were actually said ("No." must not become "veg").
+  if (pendingField === 'food' && BOTH_FOOD.test(t)) updates.food = 'both';
+  else if (updates.food && !FOOD_WORDS.test(t)) delete updates.food;
+  // A number said while answering another question is not a new headcount ("2 kavali" for veg+non-veg).
+  if (updates.headcount && slots.headcount && pendingField !== 'headcount' && !PEOPLE_WORDS.test(t)) delete updates.headcount;
+  // The area must be the place the user said, never a "similar" famous one (Kokapet must not become Kukatpally).
+  if (updates.area) {
+    const said = t.replace(/[^\p{L}\p{N} ]/gu, ' ');
+    const key = String(updates.area).toLowerCase().slice(0, 4);
+    if (!said.includes(key)) {
+      const words = transcript.replace(/[.,!?]/g, '').trim().split(/\s+/);
+      if (pendingField === 'area' && words.length <= 3) updates.area = words.join(' ');
+      else delete updates.area;
+    }
+  }
+  return updates;
+}
+
 const LANGUAGE_NAMES = { 'te-IN': 'Telugu', 'hi-IN': 'Hindi', 'en-IN': 'English' };
 
 function normalise(text) {
@@ -35,10 +61,10 @@ Return JSON:
     "service": short English name of the service only, e.g. "tent and catering". Never add veg/non-veg or numbers here,
     "category": one of ${CATEGORIES.join(', ')},
     "when": when they need it, translated to English, e.g. "tomorrow evening, ready by 6 pm" (repu = tomorrow, ellundi = day after tomorrow, kal = tomorrow/yesterday by context, parson = day after tomorrow, sayantram/shaam = evening, raatri/raat = night, podduna/subah = morning),
-    "area": locality name, e.g. "Kukatpally",
+    "area": the locality name exactly as the user said it (e.g. "Kokapet", "Miyapur"). Never replace it with a different, better-known locality,
     "destination": only for tempo/moving,
     "headcount": integer number of people,
-    "food": "veg" | "nonveg",
+    "food": "veg" | "nonveg" | "both" (only if they said it),
     "budget": integer rupees (40 thousand = 40000, 1.5 lakh = 150000, nalabhai velu = 40000),
     "noBudget": true only if they say there is no fixed budget ("no budget", "any price", "budget ledu", "koi budget nahi", "you decide"),
     "details": any other useful detail in English
@@ -58,6 +84,7 @@ function englishReply({ intent, stage, slots, choice, hasOptions }) {
   if (intent === 'unclear') return "It's a bit noisy. Can you say that again?";
   if (intent === 'stop') return 'Okay, I have stopped.';
   if (intent === 'more_vendors') return 'Okay, calling 3 more vendors.';
+  if (intent === 'greeting') return 'Hello! What do you need? For example, catering for 50 people tomorrow in Kukatpally.';
   if (intent === 'change_request') {
     return 'Okay, I will not call more. Tell me what to change, like the area, the time or the budget.';
   }
@@ -126,7 +153,8 @@ export async function understand({ transcript, language, stage, slots, options =
     };
     const parsed = await chatJson(SYSTEM, `Context: ${JSON.stringify(context)}\nUser said: "${transcript}"`);
     intent = parsed.intent ?? 'other';
-    const updates = parsed.slotUpdates ?? {};
+    const updates = guardUpdates(parsed.slotUpdates ?? {}, transcript, pending?.field, nextSlots);
+    if (stage === 'home' && GREETING.test(transcript.trim())) intent = 'greeting';
 
     // Numbers safety net: if we can clearly read an amount, trust it over the LLM.
     // "No budget" said in answer to the budget question: don't rely on the LLM alone.

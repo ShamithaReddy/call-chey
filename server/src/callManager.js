@@ -96,8 +96,15 @@ async function placeCall(request, call) {
     schedulePoll(request, call);
   } catch (err) {
     console.error('[calls] start failed:', err.message);
-    finishCall(request, call, 'failed', err.message);
+    finishCall(request, call, 'failed', friendlyCallError(err.message));
   }
+}
+
+function friendlyCallError(message = '') {
+  if (/verified phone numbers/i.test(message)) return 'Bolna trial account: this phone number is not verified in Bolna yet.';
+  if (/balance|wallet/i.test(message)) return 'Bolna wallet balance is low.';
+  if (/concurren/i.test(message)) return 'Too many calls at once for this Bolna account.';
+  return 'Could not place this call.';
 }
 
 function schedulePoll(request, call) {
