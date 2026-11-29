@@ -21,6 +21,14 @@ const VENDORS = [
   { id: 'v4', name: 'Balaji Function Services', rating: 3.8, ratingCount: 40, distanceKm: 4.0, phone: '+910000000004', calledPhone: '+910000000004' },
 ];
 
+// What Lakshmi says just before each vendor line in the sample.
+const ASKS = {
+  v1: 'Namaskaram, 50 mandiki tent and veg catering repu sayantram Kukatpally lo kavali. Total entha avutundi?',
+  v2: 'Namaste, kal shaam 50 logon ke liye tent aur veg catering chahiye. Total kitna hoga?',
+  v3: 'Namaskaram, repu sayantram 50 mandiki tent kavali. Available aa?',
+  v4: 'Namaskaram, repu sayantram Kukatpally lo tent and catering kavali. Price cheppagalara?',
+};
+
 const QUOTES = {
   v1: { outcome: 'quoted', totalPrice: 32000, includes: ['tent', 'plates'], excludes: [], catch: 'setup only by 6 pm', altOffer: null },
   v2: { outcome: 'quoted', totalPrice: 35500, includes: ['tent', 'catering', 'transport'], excludes: [], catch: null, altOffer: null },
@@ -57,7 +65,15 @@ export function startSampleRun() {
     setTimeout(() => {
       const call = request.calls.find((c) => c.vendorId === vendorId);
       call.uiStatus = uiStatus;
-      if (snippet) call.snippet = snippet;
+      if (uiStatus === 'talking' && !call.connectedAt) call.connectedAt = new Date().toISOString();
+      if (snippet) {
+        call.lines = call.lines ?? [];
+        if (!call.lines.length) call.lines.push({ who: 'lakshmi', text: ASKS[vendorId] });
+        call.lines.push({ who: 'vendor', text: snippet });
+        const price = snippet.match(/\d{2},?\d{3}/);
+        if (price) call.livePrice = Number(price[0].replace(',', ''));
+        call.snippet = `Vendor: ${snippet}`;
+      }
       const final = ['quoted', 'alt_offer', 'no_price'].includes(uiStatus);
       if (final) {
         call.done = true;
@@ -68,7 +84,7 @@ export function startSampleRun() {
   }
 
   setTimeout(() => {
-    const entries = request.calls.map((c) => ({ vendor: VENDORS.find((v) => v.id === c.vendorId), quote: c.quote, uiStatus: c.uiStatus }));
+    const entries = request.calls.map((c) => ({ vendor: VENDORS.find((v) => v.id === c.vendorId), quote: c.quote, uiStatus: c.uiStatus, lines: c.lines ?? [], durationSec: 40 }));
     const { ranked, alternatives, others, summary } = rankResults(entries, SLOTS.budget);
     request.results = {
       ranked: ranked.map((e) => ({ ...e, priceText: priceText(e.quote) })),

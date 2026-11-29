@@ -56,7 +56,7 @@ export default function App() {
   const [area, setArea] = useState('');
   const [error, setError] = useState('');
   const [budgetFlag, setBudgetFlag] = useState(false);
-  const [vendors, setVendors] = useState([]);
+  const [vendors, setVendors, vendorsRef] = useStateRef([]);
   const [calls, setCalls] = useState([]);
   const [callMessage, setCallMessage] = useState('');
   const [testMode, setTestMode] = useState(false);
@@ -64,6 +64,32 @@ export default function App() {
   const [booking, setBooking] = useState(null);
   const [sample, setSample, sampleRef] = useStateRef(false);
   const [settings, setSettings, settingsRef] = useStateRef(loadSettings());
+  const [toast, setToast] = useState(null);
+  const notified = useRef(new Set());
+
+  // Green banner in the app + vibration + a phone notification if the app is in the background.
+  function notify(key, title, body) {
+    if (notified.current.has(key)) return; // the event stream replays history on reconnect
+    notified.current.add(key);
+    setToast({ title, body });
+    setTimeout(() => setToast((t) => (t?.title === title ? null : t)), 5000);
+    navigator.vibrate?.(150);
+    try {
+      if (document.hidden && 'Notification' in window && Notification.permission === 'granted') {
+        new Notification(title, { body, icon: '/icon.svg', tag: key });
+      }
+    } catch {
+      /* some browsers only allow notifications from a service worker */
+    }
+  }
+
+  function askNotificationPermission() {
+    try {
+      if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+    } catch {
+      /* not supported */
+    }
+  }
   const statusRef = useRef(null);
 
   // Voice on/off (the app speaking), hands-free on/off (mic opens by itself after a question),
@@ -308,15 +334,25 @@ export default function App() {
         setVendors(d.vendors);
         setTestMode(Boolean(d.testMode));
       },
-      call: (c) =>
+      call: (c) => {
+        const name = vendorsRef.current.find((v) => v.id === c.vendorId)?.name ?? 'Vendor';
+        const k = `${id}:${c.vendorId}:${c.mode}`;
+        if (c.uiStatus === 'talking') notify(`${k}:talking`, `📞 ${name} picked up`, 'Lakshmi is asking for the price.');
+        if (c.uiStatus === 'quoted' && c.quote?.totalPrice) {
+          notify(`${k}:quoted`, `💰 Quote from ${name}`, `₹${c.quote.totalPrice.toLocaleString('en-IN')}${c.quote.catch ? ` · ${c.quote.catch}` : ''}`);
+        }
+        if (c.uiStatus === 'needs_you') notify(`${k}:needs`, `🙋 ${name} wants to talk to you`, 'Tap the card to call them.');
+        if (c.uiStatus === 'confirmed') notify(`${k}:confirmed`, `✅ ${name} confirmed`, 'Your booking is confirmed.');
         setCalls((prev) => {
           const i = prev.findIndex((p) => p.vendorId === c.vendorId && p.mode === c.mode);
           if (i === -1) return [...prev, c];
           const next = [...prev];
           next[i] = c;
           return next;
-        }),
+        });
+      },
       results: (res) => {
+        notify(`${id}:results`, '✅ All calls done', res.ranked.length ? `${res.ranked.length} quotes ready to compare` : 'No clear prices this time');
         setResults(res);
         setStage('results');
         speak(res.say, { listenAfter: true });
@@ -337,6 +373,7 @@ export default function App() {
 
   async function startCalling() {
     setError('');
+    askNotificationPermission();
     if (sampleRef.current) return startSampleCalling();
     setStage('calling');
     setVendors([]);
@@ -497,6 +534,12 @@ export default function App() {
         {sample && <span className="badge">Sample run · example data, not live</span>}
       </header>
       <Controls settings={settings} onToggle={toggleSetting} />
+      {toast && (
+        <div className="toast" role="status">
+          <strong>{toast.title}</strong>
+          <span>{toast.body}</span>
+        </div>
+      )}
 
       {status && !status.voiceReady && !sample && <Banner tone="warn">Voice is off: key not set (SARVAM_API_KEY).</Banner>}
       {status && status.voiceReady && !status.callsReady && !sample && (

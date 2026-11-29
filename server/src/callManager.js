@@ -2,10 +2,11 @@
 // polls each one, retries a no-answer once, reads the quote from each transcript,
 // and announces the ranked results. Every step is pushed to the phone over SSE.
 import { config } from './config.js';
-import { startCall, getExecution, toUiStatus, isFinal } from './bolna.js';
+import { startCall, getExecution, getConversation, toUiStatus, isFinal } from './bolna.js';
 import { emit } from './events.js';
 import { extractQuote } from './extract.js';
 import { searchVendors } from './places.js';
+import { findAmounts } from './numbers.js';
 import { rankResults, priceText } from './rank.js';
 import { planCalls, markCalled } from './rules.js';
 import { requirementText, searchQuery } from './slots.js';
@@ -128,8 +129,10 @@ export async function applyExecution(request, call, exec) {
 
   if (!isFinal(exec.status)) {
     call.uiStatus = toUiStatus(exec.status);
-    call.snippet = lastVendorLine(call.transcript);
-    if (changed) emitCall(request, call);
+    if (call.uiStatus === 'talking' && !call.connectedAt) call.connectedAt = new Date().toISOString();
+    const grew = call.uiStatus === 'talking' ? await refreshConversation(call) : false;
+    call.snippet = lastVendorLine(call.transcript) ?? call.snippet;
+    if (changed || grew) emitCall(request, call);
     return;
   }
 
@@ -149,6 +152,7 @@ export async function applyExecution(request, call, exec) {
   }
 
   call.uiStatus = 'reading';
+  await refreshConversation(call);
   emitCall(request, call);
   try {
     call.quote = await extractQuote({
@@ -161,6 +165,23 @@ export async function applyExecution(request, call, exec) {
   } catch (err) {
     console.error('[calls] extract failed:', err.message);
     finishCall(request, call, 'no_price', 'Could not read the price from this call');
+  }
+}
+
+/** Pulls the latest turns; returns true if there is something new to show. */
+async function refreshConversation(call) {
+  try {
+    const lines = await getConversation(call.executionId);
+    if (lines.length <= (call.lines?.length ?? 0)) return false;
+    call.lines = lines;
+    const vendorSaid = lines.filter((l) => l.who === 'vendor').map((l) => l.text).join(' ');
+    const amounts = findAmounts(vendorSaid).filter((n) => n >= 500);
+    if (amounts.length) call.livePrice = amounts[amounts.length - 1]; // the latest number the vendor said
+    const last = lines[lines.length - 1];
+    call.snippet = `${last.who === 'vendor' ? 'Vendor' : 'Lakshmi'}: ${last.text}`.slice(0, 140);
+    return true;
+  } catch {
+    return false; // live turns are a bonus; never break the call over them
   }
 }
 
@@ -189,6 +210,8 @@ async function checkAllDone(request) {
     vendor: request.vendors.find((v) => v.id === c.vendorId),
     quote: c.quote,
     uiStatus: c.uiStatus,
+    lines: c.lines ?? [],
+    durationSec: c.durationSec ?? 0,
   }));
   const { ranked, alternatives, others, summary } = rankResults(entries, request.slots.budget);
   const say = await translate(summary, request.language).catch(() => summary);

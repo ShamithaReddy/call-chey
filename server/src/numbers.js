@@ -17,6 +17,10 @@ const WORD_NUMBERS = {
   okati: 1, okka: 1, rendu: 2, moodu: 3, mudu: 3, naalugu: 4, nalugu: 4, aidu: 5, aaru: 6,
   edu: 7, enimidi: 8, tommidi: 9, padi: 10, iravai: 20, irvai: 20, muppai: 30, nalabhai: 40,
   nalabai: 40, yabhai: 50, yabai: 50, aravai: 60, debbai: 70, enabhai: 80, tombhai: 90, vanda: 100,
+  // Hindi in Devanagari (how Bolna's transcriber writes it)
+  'एक': 1, 'दो': 2, 'तीन': 3, 'चार': 4, 'पांच': 5, 'पाँच': 5, 'छह': 6, 'सात': 7, 'आठ': 8, 'नौ': 9, 'दस': 10,
+  'बीस': 20, 'पच्चीस': 25, 'तीस': 30, 'बत्तीस': 32, 'पैंतीस': 35, 'चालीस': 40, 'पैंतालीस': 45, 'पचास': 50,
+  'साठ': 60, 'सत्तर': 70, 'अस्सी': 80, 'नब्बे': 90, 'सौ': 100, 'डेढ़': 1.5, 'ढाई': 2.5, 'सवा': 1.25,
 };
 
 const MULTIPLIERS = {
@@ -24,15 +28,22 @@ const MULTIPLIERS = {
   velu: 1_000, veyyi: 1_000, vela: 1_000,
   lakh: 100_000, lakhs: 100_000, lac: 100_000, laksha: 100_000, lakshalu: 100_000,
   crore: 10_000_000,
+  'हज़ार': 1_000, 'हजार': 1_000, 'लाख': 100_000, 'करोड़': 10_000_000,
+  'వేలు': 1_000, 'వెయ్యి': 1_000, 'లక్ష': 100_000, 'లక్షలు': 100_000,
 };
+
+const DEVANAGARI_DIGITS = '०१२३४५६७८९';
+const TELUGU_DIGITS = '౦౧౨౩౪౫౬౭౮౯';
 
 function tokenize(text) {
   return text
     .toLowerCase()
-    .replace(/₹|rs\.?|rupees?|rupaye|roopayalu/g, ' ')
+    .replace(/[०-९]/g, (d) => String(DEVANAGARI_DIGITS.indexOf(d)))
+    .replace(/[౦-౯]/g, (d) => String(TELUGU_DIGITS.indexOf(d)))
+    .replace(/₹|rs\.?|rupees?|rupaye|roopayalu|रुपये|रुपए|रूपये|రూపాయలు/g, ' ')
     .replace(/(\d),(?=\d)/g, '$1') // 40,000 -> 40000
     .replace(/(\d)(k|lakh|lac)\b/g, '$1 $2') // 40k -> 40 k
-    .split(/[^a-z0-9.]+/)
+    .split(/[^\p{L}\p{M}\p{N}.]+/u)
     .filter(Boolean);
 }
 

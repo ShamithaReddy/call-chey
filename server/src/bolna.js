@@ -44,6 +44,17 @@ export async function getExecution(executionId) {
   return bolnaFetch(`/executions/${executionId}`);
 }
 
+/**
+ * Turn-by-turn conversation from Bolna's debug bundle: [{ who: 'lakshmi' | 'vendor', text }].
+ * Used during the call (live, if Bolna has it yet) and after it (always).
+ */
+export async function getConversation(executionId) {
+  const data = await bolnaFetch(`/executions/${executionId}/debug?include=progression`);
+  return (data.progression?.transcript ?? [])
+    .filter((t) => t.kind === 'message' && t.text)
+    .map((t) => ({ who: t.role === 'user' ? 'vendor' : 'lakshmi', text: String(t.text).trim() }));
+}
+
 // Bolna status -> what we show on the vendor card.
 const UI_STATUS = {
   scheduled: 'ringing',

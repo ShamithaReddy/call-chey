@@ -36,6 +36,13 @@ test('mixed sentence picks the money', () => {
   assert.equal(parseAmount('Repu sayantram Kukatpally lo 50 mandiki tent, budget 40 thousand lopu'), 40000);
 });
 
+test('Devanagari and Telugu script (live transcripts)', () => {
+  assert.equal(parseAmount('चालीस हज़ार रुपये'), 40000);
+  assert.equal(parseAmount('३३,००० final'), 33000);
+  assert.equal(parseAmount('डेढ़ लाख'), 150000);
+  assert.equal(parseAmount('40 వేలు అవుతుంది'), 40000);
+});
+
 test('formatting', () => {
   assert.equal(formatRupees(150000), '₹1,50,000');
   assert.equal(formatRupees(null), '');

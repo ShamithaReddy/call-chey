@@ -92,31 +92,120 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
   );
 }
 
+const LIVE = ['ringing', 'talking', 'wrapping_up', 'reading'];
+const STEPS = [
+  ['queued', 'Waiting'],
+  ['ringing', 'Ringing'],
+  ['talking', 'Talking'],
+  ['reading', 'Reading quote'],
+  ['done', 'Done'],
+];
+
+function stepIndex(status) {
+  if (status === 'queued' || status === 'retrying') return 0;
+  if (status === 'ringing') return 1;
+  if (status === 'talking') return 2;
+  if (status === 'wrapping_up' || status === 'reading') return 3;
+  return 4;
+}
+
+function maskPhone(phone) {
+  return phone ? `…${String(phone).replace(/\D/g, '').slice(-4)}` : '';
+}
+
+function useNow() {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  return now;
+}
+
+function clock(fromIso, now) {
+  if (!fromIso) return '';
+  const s = Math.max(0, Math.floor((now - new Date(fromIso).getTime()) / 1000));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
+export function Conversation({ lines, max }) {
+  if (!lines?.length) return null;
+  const shown = max ? lines.slice(-max) : lines;
+  return (
+    <div className="convo">
+      {shown.map((l, i) => (
+        <p key={i} className={`bubble bubble-${l.who}`}>
+          <span className="bubble-who">{l.who === 'vendor' ? 'Vendor' : 'Lakshmi'}</span>
+          {l.text}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** The green card for a call that is ringing or in progress. */
+function LiveCallCard({ vendor, call, testMode, now }) {
+  const talking = call.uiStatus === 'talking';
+  return (
+    <article className={`live-call ${talking ? 'live-call-talking' : ''}`} aria-live="polite">
+      <div className="row space">
+        <span className="live-label">
+          <span className="live-dot" /> {talking ? 'On call' : call.uiStatus === 'ringing' ? 'Calling' : 'Finishing'}
+        </span>
+        {talking && <span className="live-clock">{clock(call.connectedAt, now)}</span>}
+      </div>
+      <strong className="live-name">{vendor.name}</strong>
+      <span className="live-sub">
+        📞 {maskPhone(vendor.calledPhone)}{testMode ? ' (your test phone)' : ''} · Lakshmi is asking for the price
+      </span>
+      {call.livePrice ? <span className="live-price">Price mentioned: {rupees(call.livePrice)}</span> : null}
+      {call.lines?.length ? (
+        <Conversation lines={call.lines} max={4} />
+      ) : (
+        talking && <p className="live-wait">Live conversation will appear here…</p>
+      )}
+    </article>
+  );
+}
+
 export function Calling({ vendors, calls, message, testMode, onStop }) {
-  const callFor = (id) => calls.find((c) => c.vendorId === id && c.mode !== 'confirm') ?? { uiStatus: 'ringing' };
-  const done = calls.filter((c) => c.done && c.mode !== 'confirm').length;
+  const now = useNow();
+  const callFor = (id) => calls.find((c) => c.vendorId === id && c.mode !== 'confirm') ?? { uiStatus: 'queued' };
+  const done = vendors.filter((v) => callFor(v.id).done).length;
+  const live = vendors.filter((v) => LIVE.includes(callFor(v.id).uiStatus));
   return (
     <section className="screen">
       <div className="row space">
         <h2>{vendors.length ? `Calling ${vendors.length} vendors` : message || 'Finding vendors…'}</h2>
         <button className="stop" onClick={onStop}>■ Stop</button>
       </div>
-      {testMode && <Banner tone="warn">Test mode: calls go to your test numbers, not the shops.</Banner>}
+      {testMode && <Banner tone="warn">Test mode: calls go to your test phones, not the shops.</Banner>}
       {vendors.length > 0 && <p className="hint">{done} of {vendors.length} finished</p>}
+
+      {live.map((v) => (
+        <LiveCallCard key={v.id} vendor={v} call={callFor(v.id)} testMode={testMode} now={now} />
+      ))}
+
       <div className="cards">
         {vendors.map((v) => {
           const c = callFor(v.id);
+          const step = stepIndex(c.uiStatus);
           return (
             <article key={v.id} className={`card status-${c.uiStatus}`}>
               <div className="row space">
                 <strong>{v.name}</strong>
                 <VendorMeta vendor={v} />
               </div>
+              <ol className="steps" aria-label="Call progress">
+                {STEPS.map(([key, label], i) => (
+                  <li key={key} className={i < step ? 'step-done' : i === step ? 'step-now' : ''}>{label}</li>
+                ))}
+              </ol>
               <div className="status">
                 <span className="dot" /> {statusText(c.uiStatus)}
-                {c.quote?.totalPrice ? ` · ${rupees(c.quote.totalPrice)}` : ''}
+                {c.quote?.totalPrice ? ` · ${rupees(c.quote.totalPrice)}` : c.livePrice ? ` · heard ${rupees(c.livePrice)}` : ''}
               </div>
-              {c.snippet && <p className="snippet">“{c.snippet}”</p>}
+              {!LIVE.includes(c.uiStatus) && c.snippet && <p className="snippet">“{c.snippet}”</p>}
               {c.uiStatus === 'needs_you' && (
                 <a className="secondary" href={`tel:${v.phone}`}>📞 Call them yourself</a>
               )}
@@ -152,6 +241,12 @@ export function Results({ results, say, micState, level, heard, live, onMic, onC
             {e.quote.catch && <p className="catch">⚠ {e.quote.catch}</p>}
             {e.overBudget && <p className="catch">Over your budget</p>}
             {e.quote.unverifiedPrice && <p className="catch">Price not clearly heard, check with them</p>}
+            {e.lines?.length > 0 && (
+              <details className="convo-toggle">
+                <summary>See the conversation{e.durationSec ? ` (${Math.round(e.durationSec)} s)` : ''}</summary>
+                <Conversation lines={e.lines} />
+              </details>
+            )}
             <button className="secondary" onClick={() => onChoose(e.vendor.id)}>Book this</button>
           </li>
         ))}
