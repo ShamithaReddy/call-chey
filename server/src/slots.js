@@ -36,7 +36,7 @@ const QUESTIONS = {
   area: 'Which area should the vendor come to?',
   when: 'When do you need it?',
   headcount: 'For how many people?',
-  food: 'Veg or non-veg?',
+  food: 'Veg, non-veg, or both?',
   destination: 'Where should the tempo go to?',
   budget: 'What is your budget for this? You can also say no budget.',
 };

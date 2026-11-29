@@ -9,8 +9,8 @@ const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'a
 
 const NO_BUDGET = /no budget|not fixed|any (price|budget)|budget (ledu|nahi|nahin|ledhu)|koi budget nahi|you decide|meeru cheppandi|aap batao|ఏదైనా|బడ్జెట్ లేదు|कोई बजट नहीं/i;
 
-const FOOD_WORDS = /veg|vegetarian|non|chicken|mutton|fish|egg|both|dono|rendu|రెండు|శాకాహార|మాంసాహార|शाकाहारी|मांसाहारी|दोनों/i;
-const BOTH_FOOD = /both|dono|donon|rendu|రెండు|దోనో|दोनों|veg and non|veg aur non/i;
+const FOOD_WORDS = /veg|vegetarian|non|chicken|mutton|fish|egg|both|dono|rendu|rendoo|వెజ్|నాన్|వెజిటేరియన్|శాకాహార|శాఖాహార|మాంసాహార|చికెన్|మటన్|రెండు|రెండూ|वेज|नॉन|नान|शाकाहारी|मांसाहारी|चिकन|मटन|दोनों|दोनो/i;
+const BOTH_FOOD = /both|dono|donon|rendu|rendoo|రెండు|రెండూ|రెండిటి|రెండింటి|दोनों|दोनो|veg\s*(and|aur|&|,)?\s*non|వెజ్.*నాన్|वेज.*नॉन/i;
 const PEOPLE_WORDS = /people|persons|members|guests|mandi|mandiki|log|logon|logo|మంది|मंदी|लोग|लोगों|पीपल/i;
 const GREETING = /^(hello|hi|hey|namaste|namaskaram|namaskar|హలో|नमस्ते|నమస్కారం)[.!? ]*$/i;
 
