@@ -41,7 +41,7 @@ function userDataFor(request, vendor, mode, agreedPrice = '') {
 }
 
 function publicCall(call) {
-  const { timer, pollErrors, ...rest } = call;
+  const { timer, pollErrors, live, ...rest } = call;
   return rest;
 }
 
@@ -49,9 +49,33 @@ function emitCall(request, call) {
   emit(request.id, 'call', publicCall(call));
 }
 
+// Bolna accounts have a concurrency limit (2 on a starter account), so calls wait for a free line.
+function activeCalls(request) {
+  return request.calls.filter((c) => c.live).length;
+}
+
+function pump(request) {
+  if (request.status === 'stopped') return;
+  for (const call of request.calls) {
+    if (activeCalls(request) >= config.bolna.maxConcurrent) break;
+    if (call.queued) {
+      call.queued = false;
+      placeCall(request, call);
+    }
+  }
+}
+
+function enqueue(request, call) {
+  call.queued = true;
+  call.uiStatus = 'queued';
+  emitCall(request, call);
+  pump(request);
+}
+
 async function placeCall(request, call) {
   if (request.status === 'stopped') return;
   const vendor = request.vendors.find((v) => v.id === call.vendorId);
+  call.live = true;
   call.attempts += 1;
   call.uiStatus = 'ringing';
   call.done = false;
@@ -107,8 +131,10 @@ export async function applyExecution(request, call, exec) {
   const ui = toUiStatus(exec.status);
   if (ui === 'no_answer' && call.mode === 'quote' && call.attempts < 2 && request.status === 'calling') {
     call.uiStatus = 'retrying';
+    call.live = false;
     emitCall(request, call);
-    call.timer = setTimeout(() => placeCall(request, call), config.calls.retryNoAnswerAfterMs);
+    pump(request);
+    call.timer = setTimeout(() => enqueue(request, call), config.calls.retryNoAnswerAfterMs);
     return;
   }
   if (ui !== 'completed') {
@@ -139,17 +165,20 @@ function lastVendorLine(transcript) {
 
 function finishCall(request, call, uiStatus, error = null) {
   call.done = true;
+  call.live = false;
+  call.queued = false;
   call.uiStatus = uiStatus;
   if (error) call.error = error;
   clearTimeout(call.timer);
   emitCall(request, call);
+  pump(request);
   if (call.mode === 'quote') checkAllDone(request);
   else finishBooking(request, call);
 }
 
 async function checkAllDone(request) {
   const quoteCalls = request.calls.filter((c) => c.mode === 'quote');
-  if (request.status !== 'calling' || !quoteCalls.every((c) => c.done && c.uiStatus !== 'retrying')) return;
+  if (request.status !== 'calling' || !quoteCalls.every((c) => c.done && !c.queued && c.uiStatus !== 'retrying')) return;
   const entries = quoteCalls.map((c) => ({
     vendor: request.vendors.find((v) => v.id === c.vendorId),
     quote: c.quote,
@@ -194,8 +223,12 @@ export async function startRequest(request) {
       done: false,
     }));
     emit(request.id, 'vendors', { vendors: request.vendors, testMode: config.testMode });
-    // Start all calls at the same time.
-    request.calls.forEach((call) => placeCall(request, call));
+    // Start as many calls at once as the Bolna account allows; the rest wait for a free line.
+    request.calls.forEach((call) => {
+      call.queued = true;
+      call.uiStatus = 'queued';
+    });
+    pump(request);
     return { ok: true, vendors: request.vendors };
   } catch (err) {
     request.status = 'draft';
@@ -228,7 +261,7 @@ export async function bookVendor(request, vendorId) {
   request.calls.push(call);
   request.booking = { vendor: entry.vendor, price: entry.quote.totalPrice, status: 'calling' };
   emit(request.id, 'booking', request.booking);
-  placeCall(request, call);
+  enqueue(request, call);
 }
 
 async function finishBooking(request, call) {

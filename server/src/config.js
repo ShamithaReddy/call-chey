@@ -36,6 +36,7 @@ export const config = {
     agentId: env('BOLNA_AGENT_ID'),
     fromNumber: env('BOLNA_FROM_NUMBER'),
     pollMs: Number(env('BOLNA_POLL_MS', '3000')) || 3000,
+    maxConcurrent: Math.max(1, Number(env('BOLNA_MAX_CONCURRENT', '2')) || 2),
   },
 
   calls: {

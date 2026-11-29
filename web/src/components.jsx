@@ -45,6 +45,7 @@ export function Chip({ label, value, onTap, flagged }) {
 }
 
 const STATUS_TEXT = {
+  queued: 'Waiting for a free line…',
   ringing: 'Ringing…',
   talking: 'Talking',
   wrapping_up: 'Finishing call…',
