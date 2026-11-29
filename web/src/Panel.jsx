@@ -164,7 +164,7 @@ function DemoCards({ demo, onNext, onBack, onJump, onMode, onReset, onExit }) {
         <p className="x-try"><b>Try:</b> {frame.tip}</p>
         <div className="prow-btns">
           <button className="pbtn" onClick={onBack} disabled={demo.idx === 0}>← Back</button>
-          <button className="pbtn dark" onClick={onNext} disabled={last}>Next step →</button>
+          <button className={`pbtn dark ${frame.focus === 'next' ? 'coach' : ''}`} onClick={onNext} disabled={last}>Next step →</button>
         </div>
         <p className="p-step">Step {demo.idx + 1} of {demo.frames.length}</p>
       </Card>

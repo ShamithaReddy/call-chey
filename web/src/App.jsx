@@ -153,6 +153,28 @@ export default function App() {
     api.log('stage', { stage });
   }, [stage]);
 
+  // Sample run: bring the button to tap into view inside the phone.
+  useEffect(() => {
+    if (!demo) return;
+    const focus = buildFrames(demo.mode)[demo.idx]?.focus;
+    if (!focus || focus === 'next') {
+      // A new step with nothing to tap in the phone: show it from the top.
+      document.querySelector('.screen-scroll')?.scrollTo({ top: 0 });
+      return;
+    }
+    const t = setTimeout(() => {
+      const el = document.querySelector(`[data-target="${focus}"]`);
+      if (!el) return;
+      const box = el.closest('.screen-scroll');
+      if (!box) return el.scrollIntoView({ block: 'center', behavior: 'smooth' }); // real phone: scroll the page
+      // Inside the phone frame: scroll only the phone's screen, never the whole page.
+      const r = el.getBoundingClientRect();
+      const b = box.getBoundingClientRect();
+      box.scrollBy({ top: r.top - b.top - b.height / 2 + r.height / 2, behavior: 'smooth' });
+    }, 120);
+    return () => clearTimeout(t);
+  }, [demo]);
+
   const voiceReady = () => Boolean(statusRef.current?.voiceReady) && !sampleRef.current;
 
   // ---------- microphone ----------
@@ -763,6 +785,8 @@ export default function App() {
   // ---------- render ----------
 
   const voiceProps = { micState, level, heard, live, onMic };
+  const demoFocus = demo ? demoFrames(demo)[demo.idx]?.focus : null;
+
   const panel = (
     <Panel
       stage={stage}
@@ -793,7 +817,7 @@ export default function App() {
 
   return (
     <Shell framed={framed} panel={panel}>
-    <main className={`app ${framed ? 'app-framed' : ''}`}>
+    <main className={`app ${framed ? 'app-framed' : ''}`} data-demo-focus={demoFocus || undefined}>
       <header className="top">
         <button className="brand" onClick={reset}>Call Chey</button>
         {sample && <span className="badge">{framed ? 'Sample run' : 'Sample run · example data, not live'}</span>}

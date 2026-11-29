@@ -58,7 +58,8 @@ const priceText = (q) => (q?.totalPrice ? `₹${q.totalPrice.toLocaleString('en-
 function call(id, uiStatus, n = 0, extra = {}) {
   const lines = LINES[id].slice(0, n);
   const vendorSaid = lines.filter((l) => l.who === 'vendor').map((l) => l.text).join(' ');
-  const prices = (vendorSaid.match(/\d{1,2},\d{3}/g) ?? []).map((p) => Number(p.replace(',', '')));
+  // Only whole-job totals count as "price heard" (not the tent part of a per-plate quote).
+  const prices = (vendorSaid.match(/\d{1,2},\d{3}/g) ?? []).map((p) => Number(p.replace(',', ''))).filter((n) => n >= 10000);
   const done = ['quoted', 'alt_offer', 'no_price', 'no_answer', 'skipped', 'confirmed'].includes(uiStatus);
   return {
     vendorId: id,
@@ -102,7 +103,7 @@ const base = {
 };
 
 const ASK = {
-  id: 'ask',
+  id: 'ask', focus: 'mic',
   label: 'Ask',
   stage: 'home',
   name: 'Ask',
@@ -112,7 +113,7 @@ const ASK = {
 };
 
 const CONFIRM_REQUEST = {
-  id: 'confirm-request',
+  id: 'confirm-request', focus: 'start',
   label: 'Confirm',
   stage: 'readback',
   name: 'Confirm what was heard',
@@ -133,27 +134,27 @@ function parallelFrames() {
     ASK,
     CONFIRM_REQUEST,
     {
-      ...calling, id: 'ringing', label: 'Ringing', name: 'Finding and calling vendors',
+      ...calling, id: 'ringing', focus: 'next', label: 'Ringing', name: 'Finding and calling vendors',
       note: 'Four real nearby vendors from Google Maps, called at the same time. Each card shows its progress.',
       tip: 'Press Next step to see who picks up.',
       calls: [call('v1', 'ringing'), call('v2', 'ringing'), call('v3', 'ringing'), call('v4', 'ringing')],
     },
     {
-      ...calling, id: 'on-call', label: 'On call', name: 'Lakshmi is on the calls',
+      ...calling, id: 'on-call', focus: 'next', label: 'On call', name: 'Lakshmi is on the calls',
       note: 'Lakshmi introduces herself as an assistant, explains the need and asks for the total price, in the vendor’s language.',
       tip: 'Press Next step for the quotes to come in.',
       toast: { title: 'Sri Sai Tent House picked up', body: 'Lakshmi is asking for the price.' },
       calls: [call('v1', 'talking', 2), call('v2', 'talking', 1), call('v3', 'ringing'), call('v4', 'retrying')],
     },
     {
-      ...calling, id: 'quotes-in', label: 'Quotes in', name: 'Quotes coming in',
+      ...calling, id: 'quotes-in', focus: 'next', label: 'Quotes in', name: 'Quotes coming in',
       note: 'Per-plate prices are turned into a total, extra charges are checked, and she bargains once if it’s over budget.',
       tip: 'Press Next step to see all quotes side by side.',
       toast: { title: 'Quote from Sri Sai Tent House', body: '₹32,000 · setup only by 6 pm' },
       calls: [call('v1', 'quoted', 4), call('v2', 'talking', 2), call('v3', 'alt_offer', 2), call('v4', 'talking', 1)],
     },
     {
-      ...calling, id: 'quotes', label: 'Quotes', stage: 'results', name: 'Quotes side by side',
+      ...calling, id: 'quotes', focus: 'book-first', label: 'Quotes', stage: 'results', name: 'Quotes side by side',
       note: 'Cheapest within budget first. A smaller package and a “come and see” are kept apart so they can’t be mistaken for the best price.',
       tip: 'Tap “Book this” on Sri Sai Tent House (or say “book the first one”).',
       toast: { title: 'All calls done', body: '2 quotes ready to compare' },
@@ -180,20 +181,20 @@ function sequentialFrames() {
     ASK,
     { ...CONFIRM_REQUEST, tip: 'Make sure “One by one” is picked, then tap “Yes, start calling”.' },
     {
-      ...calling, id: 'ringing', label: 'Call 1', name: 'Calling the first vendor',
+      ...calling, id: 'ringing', focus: 'next', label: 'Call 1', name: 'Calling the first vendor',
       note: 'Only one call at a time. The others wait until the user decides.',
       tip: 'Press Next step: the vendor picks up.',
       calls: q([call('v1', 'ringing'), call('v2', 'queued')]),
     },
     {
-      ...calling, id: 'on-call', label: 'On call', name: 'Lakshmi is on the call',
+      ...calling, id: 'on-call', focus: 'next', label: 'On call', name: 'Lakshmi is on the call',
       note: 'She asks for the total price and what’s included, and confirms per-plate maths out loud.',
       tip: 'Press Next step: the vendor gives a price.',
       toast: { title: 'Sri Sai Tent House picked up', body: 'Lakshmi is asking for the price.' },
       calls: q([call('v1', 'talking', 3), call('v2', 'queued')]),
     },
     {
-      ...calling, id: 'check-in-1', label: 'Check-in', name: 'Check in with the user',
+      ...calling, id: 'check-in-1', focus: 'call-next', label: 'Check-in', name: 'Check in with the user',
       note: 'After each call the app says the quote and asks: book this one, or call the next vendor?',
       tip: 'Tap “Call next vendor” (or “Book this” to stop here).',
       toast: { title: 'Sri Sai Tent House: ₹32,000', body: 'Call 1 of 4 done' },
@@ -202,13 +203,13 @@ function sequentialFrames() {
       on: { stepNext: 'call-2', stepBook: 'book', stepAll: 'quotes' },
     },
     {
-      ...calling, id: 'call-2', label: 'Call 2', name: 'Calling the next vendor',
+      ...calling, id: 'call-2', focus: 'next', label: 'Call 2', name: 'Calling the next vendor',
       note: 'The user said “next”, so Lakshmi calls the second vendor.',
       tip: 'Press Next step: this vendor quotes too.',
       calls: q([call('v1', 'quoted', 4), call('v2', 'talking', 1)]),
     },
     {
-      ...calling, id: 'check-in-2', label: 'Check-in 2', name: 'Second check-in',
+      ...calling, id: 'check-in-2', focus: 'show-all', label: 'Check-in 2', name: 'Second check-in',
       note: 'Two quotes so far. The user can keep going, book one, or see everything.',
       tip: 'Tap “Show all quotes”.',
       toast: { title: 'Laxmi Decorators & Caterers: ₹35,500', body: 'Call 2 of 4 done' },
@@ -217,7 +218,7 @@ function sequentialFrames() {
       on: { stepAll: 'quotes', stepBook: 'book', stepNext: 'quotes' },
     },
     {
-      ...calling, id: 'quotes', label: 'Quotes', stage: 'results', name: 'All quotes so far',
+      ...calling, id: 'quotes', focus: 'book-first', label: 'Quotes', stage: 'results', name: 'All quotes so far',
       note: 'Only the vendors actually called are compared. The other two were never bothered.',
       tip: 'Tap “Book this” on Sri Sai Tent House.',
       calls: finalCalls, results: res, say: res.say,
@@ -231,7 +232,7 @@ function bookingFrames(calling, res, calls) {
   const sriSai = entry('v1');
   return [
     {
-      ...calling, id: 'book', label: 'Book', stage: 'confirm', name: 'Confirm the choice',
+      ...calling, id: 'book', focus: 'yes-book', label: 'Book', stage: 'confirm', name: 'Confirm the choice',
       note: 'Nothing is booked without a clear yes from the user.',
       tip: 'Tap “Yes, book”.',
       calls, results: res, chosenId: 'v1',
@@ -239,14 +240,14 @@ function bookingFrames(calling, res, calls) {
       on: { book: 'confirming', no: 'quotes' },
     },
     {
-      ...calling, id: 'confirming', label: 'Confirming', stage: 'confirm', name: 'Confirmation call',
+      ...calling, id: 'confirming', focus: 'next', label: 'Confirming', stage: 'confirm', name: 'Confirmation call',
       note: 'Lakshmi calls the vendor back to confirm the price and ask them to hold the date. She never agrees to a payment.',
       tip: 'Press Next step: the vendor confirms.',
       calls, results: res, chosenId: 'v1',
       booking: { vendor: sriSai.vendor, price: 32000, status: 'calling' },
     },
     {
-      ...calling, id: 'booked', label: 'Booked', stage: 'summary', name: 'Booked',
+      ...calling, id: 'booked', focus: 'whatsapp', label: 'Booked', stage: 'summary', name: 'Booked',
       note: 'The vendor confirmed. The user gets their number, the agreed price, and a WhatsApp summary to share.',
       tip: 'Tap “Share on WhatsApp”, or Start over in this panel.',
       toast: { title: 'Sri Sai Tent House confirmed', body: 'Your booking is confirmed.' },

@@ -37,7 +37,7 @@ export function Home({ area, micState, level, heard, live, onMic, onTile, active
         </button>
       )}
       <h1>What do you need?<span className="bi">మీకు ఏం కావాలి?</span></h1>
-      <MicButton state={micState} onClick={onMic} />
+      <MicButton state={micState} onClick={onMic} target="mic" />
       {micState === 'listening' ? <Waveform level={level} /> : <p className="example">{EXAMPLES[i]}</p>}
       <Heard heard={heard} live={live} />
       <div className="tiles">
@@ -103,7 +103,7 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
       <div className="row">
         <MicButton state={micState} onClick={onMic} size="small" />
         {micState === 'listening' && <Waveform level={level} />}
-        <button className="primary" disabled={missing.length > 0} onClick={onConfirm}>
+        <button className="primary" disabled={missing.length > 0} onClick={onConfirm} data-target="start">
           {missing.length ? 'Answer the question first' : 'Yes, start calling'}
         </button>
       </div>
@@ -211,9 +211,9 @@ export function Calling({ vendors, calls, message, testMode, onStop, step, onBoo
           <span className="checkin-price">{step.canBook ? step.last.priceText : 'No price given'}</span>
           {step.last.quote?.catch && <span className="catch">⚠ {step.last.quote.catch}</span>}
           <div className="checkin-btns">
-            {step.canBook && <button className="primary" onClick={onBookStep}>Book this</button>}
-            <button className="secondary" onClick={onNextStep}>Call next vendor</button>
-            <button className="link-button" onClick={onFinishStep}>Show all quotes</button>
+            {step.canBook && <button className="primary" onClick={onBookStep} data-target="book-step">Book this</button>}
+            <button className="secondary" onClick={onNextStep} data-target="call-next">Call next vendor</button>
+            <button className="link-button" onClick={onFinishStep} data-target="show-all">Show all quotes</button>
           </div>
         </article>
       )}
@@ -283,7 +283,7 @@ export function Results({ results, say, micState, level, heard, live, onMic, onC
                 <Conversation lines={e.lines} />
               </details>
             )}
-            <button className="secondary" onClick={() => onChoose(e.vendor.id)}>Book this</button>
+            <button className="secondary" onClick={() => onChoose(e.vendor.id)} data-target={i === 0 ? 'book-first' : undefined}>Book this</button>
           </li>
         ))}
       </ol>
@@ -326,7 +326,7 @@ export function Confirm({ entry, say, micState, level, onMic, onYes, onNo, booki
         <div className="row">
           <MicButton state={micState} onClick={onMic} size="small" />
           {micState === 'listening' && <Waveform level={level} />}
-          <button className="primary" onClick={onYes}>Yes, book</button>
+          <button className="primary" onClick={onYes} data-target="yes-book">Yes, book</button>
           <button className="secondary" onClick={onNo}>No</button>
         </div>
       )}
@@ -349,7 +349,7 @@ export function Summary({ booking, slots, onNew, onLater }) {
       </article>
       {booking.say && <p className="say">{booking.say}</p>}
       {ok && (
-        <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer">
+        <a className="primary" href={`https://wa.me/?text=${encodeURIComponent(text)}`} target="_blank" rel="noreferrer" data-target="whatsapp">
           Share on WhatsApp
         </a>
       )}

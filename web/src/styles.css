@@ -364,3 +364,39 @@ h1 .bi { font-size: 18px; }
 .pseg { display: inline-flex; gap: 4px; padding: 3px; border-radius: 12px; background: #F1F2EF; }
 .pseg button { height: 32px; padding: 0 14px; border-radius: 9px; border: 0; background: transparent; font: 600 13px 'Noto Sans', sans-serif; color: #444; cursor: pointer; }
 .pseg button[aria-pressed='true'] { background: #fff; color: #1D3C78; box-shadow: 0 1px 3px rgb(0 0 0 / 12%); }
+
+/* ---------- Sample run coach mark: "tap here" ---------- */
+[data-demo-focus='mic'] [data-target='mic'],
+[data-demo-focus='start'] [data-target='start'],
+[data-demo-focus='book-first'] [data-target='book-first'],
+[data-demo-focus='yes-book'] [data-target='yes-book'],
+[data-demo-focus='call-next'] [data-target='call-next'],
+[data-demo-focus='show-all'] [data-target='show-all'],
+[data-demo-focus='whatsapp'] [data-target='whatsapp'] {
+  position: relative; z-index: 2; animation: coach 1.6s ease-out infinite; outline: 3px solid #E3A447; outline-offset: 3px;
+}
+[data-demo-focus] [data-target]::after {
+  content: none;
+}
+[data-demo-focus='mic'] [data-target='mic']::after,
+[data-demo-focus='start'] [data-target='start']::after,
+[data-demo-focus='book-first'] [data-target='book-first']::after,
+[data-demo-focus='yes-book'] [data-target='yes-book']::after,
+[data-demo-focus='call-next'] [data-target='call-next']::after,
+[data-demo-focus='show-all'] [data-target='show-all']::after,
+[data-demo-focus='whatsapp'] [data-target='whatsapp']::after {
+  content: 'Tap here'; position: absolute; left: 50%; top: -34px; transform: translateX(-50%);
+  background: #1C1B19; color: #fff; font: 700 12px/1 'Noto Sans', sans-serif; padding: 6px 10px; border-radius: 999px;
+  white-space: nowrap; pointer-events: none; box-shadow: 0 6px 14px rgb(0 0 0 / 22%);
+}
+[data-demo-focus='mic'] [data-target='mic']::after { top: auto; bottom: -40px; }
+[data-demo-focus='mic'] .mic-label { visibility: hidden; }
+@keyframes coach {
+  0% { box-shadow: 0 0 0 0 rgb(227 164 71 / 55%); }
+  70% { box-shadow: 0 0 0 14px rgb(227 164 71 / 0%); }
+  100% { box-shadow: 0 0 0 0 rgb(227 164 71 / 0%); }
+}
+.pbtn.coach { animation: coach 1.6s ease-out infinite; outline: 3px solid #E3A447; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  [data-demo-focus] [data-target], .pbtn.coach { animation: none; }
+}
