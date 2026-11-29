@@ -287,3 +287,26 @@ async function finishBooking(request, call) {
   request.status = confirmed ? 'booked' : 'results';
   emit(request.id, 'booking', request.booking);
 }
+
+/** "Try 3 more": search again, skip vendors already called, and add up to 3 new calls. */
+export async function callMoreVendors(request) {
+  const already = new Set(request.vendors.map((v) => v.placeId));
+  const room = Math.min(3, config.calls.hardMaxPerRequest - request.vendors.length);
+  if (room <= 0) return { ok: false, message: 'Already called the maximum number of vendors for this request.' };
+  const found = await searchVendors(searchQuery(request.slots), { location: request.location, limit: 10 });
+  const fresh = found.filter((v) => !already.has(v.placeId));
+  const plan = planCalls(fresh, { limit: room });
+  if (plan.blockedReason || !plan.allowed.length) {
+    return { ok: false, message: plan.blockedReason ?? 'No more vendors with a phone number nearby.' };
+  }
+  request.status = 'calling';
+  request.results = null;
+  request.vendors.push(...plan.allowed);
+  for (const v of plan.allowed) {
+    request.calls.push({ vendorId: v.id, mode: 'quote', attempts: 0, uiStatus: 'queued', queued: true, transcript: '', quote: null, done: false });
+  }
+  logEvent('calling_more', { request: request.id, added: plan.allowed.map((v) => v.name) });
+  emit(request.id, 'vendors', { vendors: request.vendors, testMode: config.testMode });
+  pump(request);
+  return { ok: true, added: plan.allowed.length };
+}

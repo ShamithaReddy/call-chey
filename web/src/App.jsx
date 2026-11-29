@@ -268,6 +268,14 @@ export default function App() {
     }
 
     if (current === 'results') {
+      if (r.intent === 'more_vendors') {
+        speak(r.say);
+        return callMore();
+      }
+      if (r.intent === 'change_request') {
+        setStage('readback');
+        return speak(r.say, { listenAfter: true });
+      }
       if (r.intent === 'choose_vendor' && r.choiceIndex) {
         chosen.current = resultsRef.current.ranked[r.choiceIndex - 1];
         setStage('confirm');
@@ -344,6 +352,23 @@ export default function App() {
       showError(e);
       setStage('readback');
     }
+  }
+
+  async function callMore() {
+    setError('');
+    try {
+      setStage('calling');
+      setCallMessage('Calling more vendors…');
+      await api.more(requestId.current);
+    } catch (e) {
+      showError(e);
+      setStage('results');
+    }
+  }
+
+  function changeRequest() {
+    setStage('readback');
+    setSay('Tell me what to change, like the area, the time or the budget.');
   }
 
   async function book() {
@@ -495,7 +520,9 @@ export default function App() {
       {stage === 'calling' && (
         <Calling vendors={vendors} calls={calls} message={callMessage} testMode={testMode} onStop={() => stopEverything()} />
       )}
-      {stage === 'results' && results && <Results {...voiceProps} results={results} say={say} onChoose={onChoose} />}
+      {stage === 'results' && results && (
+        <Results {...voiceProps} results={results} say={say} onChoose={onChoose} onMore={callMore} onChange={changeRequest} />
+      )}
       {stage === 'confirm' && chosen.current && (
         <Confirm
           {...voiceProps}

@@ -129,11 +129,17 @@ export function Calling({ vendors, calls, message, testMode, onStop }) {
   );
 }
 
-export function Results({ results, say, micState, level, heard, live, onMic, onChoose }) {
+export function Results({ results, say, micState, level, heard, live, onMic, onChoose, onMore, onChange }) {
   return (
     <section className="screen">
-      <h2>Quotes</h2>
+      <h2>{results.ranked.length ? 'Quotes' : 'No clear prices yet'}</h2>
       {say && <p className="say">🔊 {say}</p>}
+      {!results.ranked.length && (
+        <div className="row">
+          <button className="primary" onClick={onMore}>Call 3 more</button>
+          <button className="secondary" onClick={onChange}>Change request</button>
+        </div>
+      )}
       <ol className="results">
         {results.ranked.map((e, i) => (
           <li key={e.vendor.id} className="result">
@@ -168,7 +174,7 @@ export function Results({ results, say, micState, level, heard, live, onMic, onC
       <div className="row">
         <MicButton state={micState} onClick={onMic} size="small" />
         {micState === 'listening' && <Waveform level={level} />}
-        <span className="hint">Say “book the first one”</span>
+        <span className="hint">{results.ranked.length ? 'Say “book the first one” or “call more”' : 'Say “yes, call more” or “no”'}</span>
       </div>
     </section>
   );

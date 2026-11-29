@@ -7,7 +7,7 @@ import { createRequest, getRequest, publicRequest, findCallByExecution } from '.
 import { transcribe, speak } from './sarvam.js';
 import { understand } from './understand.js';
 import { reverseGeocode } from './places.js';
-import { startRequest, stopRequest, bookVendor, applyExecution } from './callManager.js';
+import { startRequest, stopRequest, bookVendor, applyExecution, callMoreVendors } from './callManager.js';
 import { startSampleRun, sampleBooking } from './sample.js';
 import { logEvent } from './log.js';
 
@@ -135,6 +135,17 @@ api.post(
     if (request.sample) sampleBooking(request, vendorId);
     else await bookVendor(request, vendorId);
     res.json({ ok: true });
+  }),
+);
+
+api.post(
+  '/requests/:id/more',
+  wrap(async (req, res) => {
+    const request = loadRequest(req);
+    if (request.status !== 'results') return res.status(409).json({ error: 'Results are not ready yet' });
+    if (request.sample) return res.status(422).json({ ok: false, message: 'Not available in the sample run.' });
+    const result = await callMoreVendors(request);
+    res.status(result.ok ? 200 : 422).json(result);
   }),
 );
 

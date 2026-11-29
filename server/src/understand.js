@@ -4,7 +4,7 @@ import { chatJson, chatText } from './llm.js';
 import { parseAmount } from './numbers.js';
 import { CATEGORIES, mergeSlots, missingFields, nextQuestion, readBackText } from './slots.js';
 
-const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'bas', 'cancel', 'band karo', 'vaddu'];
+const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'cancel', 'band karo'];
 const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'achha', 'avunu', 'sare', 'sari', 'ji', 'yes yes'];
 
 const NO_BUDGET = /no budget|not fixed|any (price|budget)|budget (ledu|nahi|nahin|ledhu)|koi budget nahi|you decide|meeru cheppandi|aap batao|ఏదైనా|బడ్జెట్ లేదు|कोई बजट नहीं/i;
@@ -30,7 +30,7 @@ const SYSTEM = `You understand short voice requests from people in Hyderabad who
 
 Return JSON:
 {
-  "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "other",
+  "intent": "new_request" | "correction" | "confirm" | "deny" | "choose_vendor" | "more_vendors" | "other",
   "slotUpdates": {
     "service": short English name of the service only, e.g. "tent and catering". Never add veg/non-veg or numbers here,
     "category": one of ${CATEGORIES.join(', ')},
@@ -50,19 +50,25 @@ Rules:
 - "confirm" = yes / avunu / haan / sare / start / go ahead / book it. "deny" = no / kaadu / nahi without new details.
 - A sentence that changes one detail ("no, 60 people") is "correction" with only that field.
 - In the results stage, "book the second one" / "rendo vaadini book chey" is "choose_vendor" with choiceIndex 2.
+- In the results stage, "call more", "try others", "inka call chey", "aur call karo" is "more_vendors".
 - If the app just asked a question (pendingQuestion), an answer to it is "correction" with that field filled, even a short one like "60" or "no budget".
 - "repu" = tomorrow, "sayantram" = evening, "mandiki" = for people, "kavali" = need, "lopu" = under/within.`;
 
-function englishReply({ intent, stage, slots, choice }) {
+function englishReply({ intent, stage, slots, choice, hasOptions }) {
   if (intent === 'unclear') return "It's a bit noisy. Can you say that again?";
   if (intent === 'stop') return 'Okay, I have stopped.';
+  if (intent === 'more_vendors') return 'Okay, calling 3 more vendors.';
+  if (intent === 'change_request') {
+    return 'Okay, I will not call more. Tell me what to change, like the area, the time or the budget.';
+  }
 
   if (stage === 'results' || stage === 'confirm') {
     if (intent === 'choose_vendor' && choice) {
       return `${choice.name}, ${choice.priceText}. Shall I call them to confirm the booking?`;
     }
     if (intent === 'confirm' && stage === 'confirm') return 'Okay, calling them to confirm now.';
-    if (intent === 'deny') return 'Okay, not booking. Which one would you like instead?';
+    if (intent === 'deny' && stage === 'confirm') return 'Okay, not booking this one. Which one would you like instead?';
+    if (intent === 'deny') return 'Okay, I will not book any. Should I call 3 more vendors, or do you want to change the request?';
     return 'Which vendor should I book? You can say, book the first one.';
   }
 
@@ -144,8 +150,15 @@ export async function understand({ transcript, language, stage, slots, options =
     }
   }
 
+  // No prices came back, so the question on screen was "Should I try 3 more?":
+  // yes means call more, no means go back and change the request (never "which one to book?").
+  if (stage === 'results' && options.length === 0) {
+    if (intent === 'confirm') intent = 'more_vendors';
+    else if (intent === 'deny' || intent === 'other') intent = 'change_request';
+  }
+
   const choice = choiceIndex ? options[choiceIndex - 1] : null;
-  const sayEnglish = englishReply({ intent, stage, slots: nextSlots, choice });
+  const sayEnglish = englishReply({ intent, stage, slots: nextSlots, choice, hasOptions: options.length > 0 });
   const say = await translate(sayEnglish, language).catch(() => sayEnglish);
 
   return {
