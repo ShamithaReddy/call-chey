@@ -7,6 +7,8 @@ import { CATEGORIES, mergeSlots, missingFields, nextQuestion, readBackText } fro
 const STOP_WORDS = ['stop', 'aapu', 'aapandi', 'aagu', 'ruko', 'ruk jao', 'bas', 'cancel', 'band karo', 'vaddu'];
 const BACKCHANNELS = ['hmm', 'hm', 'mm', 'ok', 'okay', 'haan', 'ha', 'accha', 'achha', 'avunu', 'sare', 'sari', 'ji', 'yes yes'];
 
+const NO_BUDGET = /no budget|not fixed|any (price|budget)|budget (ledu|nahi|nahin|ledhu)|koi budget nahi|you decide|meeru cheppandi|aap batao|ఏదైనా|బడ్జెట్ లేదు|कोई बजट नहीं/i;
+
 const LANGUAGE_NAMES = { 'te-IN': 'Telugu', 'hi-IN': 'Hindi', 'en-IN': 'English' };
 
 function normalise(text) {
@@ -38,6 +40,7 @@ Return JSON:
     "headcount": integer number of people,
     "food": "veg" | "nonveg",
     "budget": integer rupees (40 thousand = 40000, 1.5 lakh = 150000, nalabhai velu = 40000),
+    "noBudget": true only if they say there is no fixed budget ("no budget", "any price", "budget ledu", "koi budget nahi", "you decide"),
     "details": any other useful detail in English
   },
   "choiceIndex": 1-based number of the vendor they picked, or null
@@ -47,6 +50,7 @@ Rules:
 - "confirm" = yes / avunu / haan / sare / start / go ahead / book it. "deny" = no / kaadu / nahi without new details.
 - A sentence that changes one detail ("no, 60 people") is "correction" with only that field.
 - In the results stage, "book the second one" / "rendo vaadini book chey" is "choose_vendor" with choiceIndex 2.
+- If the app just asked a question (pendingQuestion), an answer to it is "correction" with that field filled, even a short one like "60" or "no budget".
 - "repu" = tomorrow, "sayantram" = evening, "mandiki" = for people, "kavali" = need, "lopu" = under/within.`;
 
 function englishReply({ intent, stage, slots, choice }) {
@@ -107,9 +111,11 @@ export async function understand({ transcript, language, stage, slots, options =
   }
 
   if (!intent) {
+    const pending = nextQuestion(nextSlots);
     const context = {
       stage,
       currentSlots: nextSlots,
+      pendingQuestion: stage === 'readback' && pending ? pending.question : undefined,
       options: stage === 'results' ? options.map((o, i) => `${i + 1}. ${o.name} ${o.priceText}`) : undefined,
     };
     const parsed = await chatJson(SYSTEM, `Context: ${JSON.stringify(context)}\nUser said: "${transcript}"`);
@@ -117,6 +123,11 @@ export async function understand({ transcript, language, stage, slots, options =
     const updates = parsed.slotUpdates ?? {};
 
     // Numbers safety net: if we can clearly read an amount, trust it over the LLM.
+    // "No budget" said in answer to the budget question: don't rely on the LLM alone.
+    if (pending?.field === 'budget' && NO_BUDGET.test(transcript)) {
+      updates.noBudget = true;
+      if (intent === 'deny' || intent === 'other') intent = 'correction';
+    }
     const spokenAmount = parseAmount(transcript);
     if (spokenAmount && spokenAmount >= 500 && ['new_request', 'correction'].includes(intent)) {
       if (updates.budget && Number(updates.budget) !== spokenAmount) budgetFlag = true;

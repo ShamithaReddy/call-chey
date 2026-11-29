@@ -66,7 +66,7 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
     ['People', show(slots.headcount), ['catering', 'tent'].includes(slots.category)],
     ['Food', slots.food ? (slots.food === 'veg' ? 'Veg' : 'Non-veg') : null, slots.category === 'catering'],
     ['To', show(slots.destination), slots.category === 'tempo'],
-    ['Budget', slots.budget ? `Under ${rupees(slots.budget)}` : 'Not set', true],
+    ['Budget', slots.budget ? `Under ${rupees(slots.budget)}` : slots.noBudget ? 'No fixed budget' : null, true],
   ].filter(([, , relevant]) => relevant);
 
   return (
