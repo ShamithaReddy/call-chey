@@ -399,7 +399,7 @@ export default function App() {
       },
       step: (st) => {
         setStep(st);
-        notify(`${id}:step:${st.last.vendor.id}`, st.canBook ? `💰 ${st.last.vendor.name}: ${st.last.priceText}` : `${st.last.vendor.name}: no price`, `Call ${st.done} of ${st.total} done`);
+        notify(`${id}:step:${st.last.vendor.id}`, st.canBook ? `${st.last.vendor.name}: ${st.last.priceText}` : `${st.last.vendor.name}: no price`, `Call ${st.done} of ${st.total} done`);
         speak(st.say, { listenAfter: true });
       },
       vendors: (d) => {
@@ -409,12 +409,12 @@ export default function App() {
       call: (c) => {
         const name = vendorsRef.current.find((v) => v.id === c.vendorId)?.name ?? 'Vendor';
         const k = `${id}:${c.vendorId}:${c.mode}`;
-        if (c.uiStatus === 'talking') notify(`${k}:talking`, `📞 ${name} picked up`, 'Lakshmi is asking for the price.');
+        if (c.uiStatus === 'talking') notify(`${k}:talking`, `${name} picked up`, 'Lakshmi is asking for the price.');
         if (c.uiStatus === 'quoted' && c.quote?.totalPrice) {
-          notify(`${k}:quoted`, `💰 Quote from ${name}`, `₹${c.quote.totalPrice.toLocaleString('en-IN')}${c.quote.catch ? ` · ${c.quote.catch}` : ''}`);
+          notify(`${k}:quoted`, `Quote from ${name}`, `₹${c.quote.totalPrice.toLocaleString('en-IN')}${c.quote.catch ? ` · ${c.quote.catch}` : ''}`);
         }
-        if (c.uiStatus === 'needs_you') notify(`${k}:needs`, `🙋 ${name} wants to talk to you`, 'Tap the card to call them.');
-        if (c.uiStatus === 'confirmed') notify(`${k}:confirmed`, `✅ ${name} confirmed`, 'Your booking is confirmed.');
+        if (c.uiStatus === 'needs_you') notify(`${k}:needs`, `${name} wants to talk to you`, 'Tap the card to call them.');
+        if (c.uiStatus === 'confirmed') notify(`${k}:confirmed`, `${name} confirmed`, 'Your booking is confirmed.');
         setCalls((prev) => {
           const i = prev.findIndex((p) => p.vendorId === c.vendorId && p.mode === c.mode);
           if (i === -1) return [...prev, c];
@@ -425,7 +425,7 @@ export default function App() {
       },
       results: (res) => {
         setStep(null);
-        notify(`${id}:results`, '✅ All calls done', res.ranked.length ? `${res.ranked.length} quotes ready to compare` : 'No clear prices this time');
+        notify(`${id}:results`, 'All calls done', res.ranked.length ? `${res.ranked.length} quotes ready to compare` : 'No clear prices this time');
         setResults(res);
         setStage('results');
         speak(res.say, { listenAfter: true });
@@ -536,7 +536,7 @@ export default function App() {
     if (stageRef.current === 'calling' && requestId.current) {
       api
         .stop(requestId.current)
-        .then((r) => r?.message && setToast({ title: '■ Stopped', body: r.message }))
+        .then((r) => r?.message && setToast({ title: 'Stopped', body: r.message }))
         .catch(() => {});
       setStage('readback');
     }
@@ -749,7 +749,7 @@ export default function App() {
       {micState !== 'idle' && (
         <div className="stopbar" role="region" aria-label="Conversation controls">
           <span className="stopbar-state">
-            {micState === 'listening' ? '🎙 Listening…' : micState === 'speaking' ? '🔊 Speaking…' : '⏳ Thinking…'}
+            {micState === 'listening' ? 'Listening…' : micState === 'speaking' ? 'Speaking…' : 'Thinking…'}
           </span>
           <button className="stopbar-btn" onClick={stopTalking}>■ Stop</button>
         </div>

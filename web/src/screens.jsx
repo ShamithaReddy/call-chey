@@ -1,6 +1,6 @@
 // The six screens. They only draw; all logic lives in App.jsx.
 import React, { useEffect, useState } from 'react';
-import { Banner, Chip, MicButton, VendorMeta, Waveform, rupees, statusText } from './components.jsx';
+import { Banner, Chip, Icon, MicButton, VendorMeta, Waveform, initials, rupees, statusText } from './components.jsx';
 
 const EXAMPLES = [
   'Try: “plumber tomorrow morning, kitchen tap leaking”',
@@ -10,10 +10,10 @@ const EXAMPLES = [
 ];
 
 export const TILES = [
-  { label: 'Tent & catering', service: 'tent and catering', category: 'catering', icon: '🎪' },
-  { label: 'Tempo / shifting', service: 'tempo for shifting', category: 'tempo', icon: '🚚' },
-  { label: 'Plumber', service: 'plumber', category: 'plumber', icon: '🔧' },
-  { label: 'Painter', service: 'painter', category: 'painter', icon: '🖌️' },
+  { label: 'Tent & catering', te: 'టెంట్ & క్యాటరింగ్', service: 'tent and catering', category: 'catering', icon: 'tent' },
+  { label: 'Tempo / shifting', te: 'టెంపో / షిఫ్టింగ్', service: 'tempo for shifting', category: 'tempo', icon: 'truck' },
+  { label: 'Plumber', te: 'ప్లంబర్', service: 'plumber', category: 'plumber', icon: 'wrench' },
+  { label: 'Painter', te: 'పెయింటర్', service: 'painter', category: 'painter', icon: 'brush' },
 ];
 
 function Heard({ heard, live }) {
@@ -30,27 +30,33 @@ export function Home({ area, micState, level, heard, live, onMic, onTile, active
 
   return (
     <section className="screen home">
-      <div className="area">📍 {area || 'Say your area, e.g. “in Kukatpally”'}</div>
+      <div className="area"><Icon name="pin" /> {area || 'Say your area, e.g. “in Kukatpally”'}</div>
       {activeRequest && (
         <button className="resume" onClick={onResume}>
           {activeRequest} · tap to open
         </button>
       )}
-      <h1>What do you need?</h1>
+      <h1>What do you need?<span className="bi">మీకు ఏం కావాలి?</span></h1>
       <MicButton state={micState} onClick={onMic} />
       {micState === 'listening' ? <Waveform level={level} /> : <p className="example">{EXAMPLES[i]}</p>}
       <Heard heard={heard} live={live} />
       <div className="tiles">
         {TILES.map((t) => (
           <button key={t.label} className="tile" onClick={() => onTile(t)}>
-            <span className="tile-icon">{t.icon}</span>
+            <Icon name={t.icon} className="tile-icon" />
             {t.label}
+            <span className="bi">{t.te}</span>
           </button>
         ))}
       </div>
+      <ul className="trust" aria-label="Our promises">
+        <li><Icon name="shield" /> Never books or pays anyone without your OK</li>
+        <li><Icon name="lock" /> Your name and number are never shared with vendors</li>
+        <li><Icon name="doc" /> Every call is saved, so you can read exactly what was said</li>
+      </ul>
       {showSample && (
         <button className="link-button" onClick={onSample}>
-          ▶ Watch a sample run (no keys needed)
+          Watch a sample run (no keys needed)
         </button>
       )}
     </section>
@@ -71,7 +77,7 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
 
   return (
     <section className="screen">
-      <h2>I heard</h2>
+      <h2>I heard<span className="bi">నేను విన్నది</span></h2>
       <div className="chips">
         {chips.map(([label, value]) => (
           <Chip key={label} label={label} value={value} flagged={label === 'Budget' && budgetFlag} onTap={onMic} />
@@ -79,7 +85,7 @@ export function Readback({ slots, missing, say, micState, level, heard, live, on
       </div>
       {budgetFlag && <Banner tone="warn">Please check the budget: I heard {rupees(slots.budget)}.</Banner>}
       {slots.later && <Banner tone="info">Next after this: {slots.later}</Banner>}
-      {say && <p className="say">🔊 {say}</p>}
+      {say && <p className="say">{say}</p>}
       <Heard heard={heard} live={live} />
       <div className="mode" role="radiogroup" aria-label="How to call">
         <span className="mode-label">How should I call?</span>
@@ -157,22 +163,24 @@ export function Conversation({ lines, max }) {
   );
 }
 
-/** The green card for a call that is ringing or in progress. */
+/** A call that is ringing or in progress: calm, like the phone's own call screen. */
 function LiveCallCard({ vendor, call, testMode, now }) {
   const talking = call.uiStatus === 'talking';
   return (
-    <article className={`live-call ${talking ? 'live-call-talking' : ''}`} aria-live="polite">
-      <div className="row space">
-        <span className="live-label">
-          <span className="live-dot" /> {talking ? 'On call' : call.uiStatus === 'ringing' ? 'Calling' : 'Finishing'}
+    <article className="live-call" aria-live="polite">
+      <div className="live-head">
+        <span className="avatar" aria-hidden="true">{initials(vendor.name)}</span>
+        <span className="live-who">
+          <strong className="live-name">{vendor.name}</strong>
+          <span className="live-sub">
+            {maskPhone(vendor.calledPhone)}{testMode ? ' · your test phone' : ''} · Lakshmi is asking the price
+          </span>
         </span>
-        {talking && <span className="live-clock">{clock(call.connectedAt, now)}</span>}
+        <span className={`live-state ${talking ? 'on' : ''}`}>
+          {talking ? <><span className="rec" title="Call is recorded" /> <span className="live-clock">{clock(call.connectedAt, now)}</span></> : call.uiStatus === 'ringing' ? 'Ringing…' : 'Finishing…'}
+        </span>
       </div>
-      <strong className="live-name">{vendor.name}</strong>
-      <span className="live-sub">
-        📞 {maskPhone(vendor.calledPhone)}{testMode ? ' (your test phone)' : ''} · Lakshmi is asking for the price
-      </span>
-      {call.livePrice ? <span className="live-price">Price mentioned: {rupees(call.livePrice)}</span> : null}
+      {call.livePrice ? <span className="live-price">Price heard: {rupees(call.livePrice)}</span> : null}
       {call.lines?.length ? (
         <Conversation lines={call.lines} max={4} />
       ) : (
@@ -190,7 +198,7 @@ export function Calling({ vendors, calls, message, testMode, onStop, step, onBoo
   return (
     <section className="screen">
       <div className="row space">
-        <h2>{vendors.length ? `Calling ${vendors.length} vendors` : message || 'Finding vendors…'}</h2>
+        <h2>{vendors.length ? `Calling ${vendors.length} vendor${vendors.length > 1 ? 's' : ''}` : message || 'Finding vendors…'}<span className="bi">వెండర్లకు కాల్ చేస్తున్నాం</span></h2>
         <button className="stop" onClick={onStop}>■ Stop</button>
       </div>
       {testMode && <Banner tone="warn">Test mode: calls go to your test phones, not the shops.</Banner>}
@@ -235,7 +243,7 @@ export function Calling({ vendors, calls, message, testMode, onStop, step, onBoo
               </div>
               {!LIVE.includes(c.uiStatus) && c.snippet && <p className="snippet">“{c.snippet}”</p>}
               {c.uiStatus === 'needs_you' && (
-                <a className="secondary" href={`tel:${v.phone}`}>📞 Call them yourself</a>
+                <a className="secondary" href={`tel:${v.phone}`}><Icon name="phone" /> Call them yourself</a>
               )}
               {c.error && <p className="error-text">{c.error}</p>}
             </article>
@@ -249,8 +257,8 @@ export function Calling({ vendors, calls, message, testMode, onStop, step, onBoo
 export function Results({ results, say, micState, level, heard, live, onMic, onChoose, onMore, onChange }) {
   return (
     <section className="screen">
-      <h2>{results.ranked.length ? 'Quotes' : 'No clear prices yet'}</h2>
-      {say && <p className="say">🔊 {say}</p>}
+      <h2>{results.ranked.length ? 'Quotes' : 'No clear prices yet'}<span className="bi">{results.ranked.length ? 'ధరలు' : 'ఇంకా ధరలు రాలేదు'}</span></h2>
+      {say && <p className="say">{say}</p>}
       {!results.ranked.length && (
         <div className="row">
           <button className="primary" onClick={onMore}>Call 3 more</button>
@@ -264,7 +272,7 @@ export function Results({ results, say, micState, level, heard, live, onMic, onC
               <strong>{i + 1}. {e.vendor.name}</strong>
               <span className="price">{e.priceText}</span>
             </div>
-            <VendorMeta vendor={e.vendor} />
+            <VendorMeta vendor={e.vendor} address />
             {e.quote.includes?.length > 0 && <p>Includes {e.quote.includes.join(', ')}</p>}
             {e.quote.catch && <p className="catch">⚠ {e.quote.catch}</p>}
             {e.overBudget && <p className="catch">Over your budget</p>}
@@ -313,7 +321,7 @@ export function Confirm({ entry, say, micState, level, onMic, onYes, onNo, booki
         <p className="price">{entry.priceText}</p>
         <VendorMeta vendor={entry.vendor} />
       </article>
-      {say && <p className="say">🔊 {say}</p>}
+      {say && <p className="say">{say}</p>}
       {!calling && (
         <div className="row">
           <MicButton state={micState} onClick={onMic} size="small" />
@@ -332,12 +340,12 @@ export function Summary({ booking, slots, onNew, onLater }) {
   const text = `Booked via Call Chey: ${booking.vendor.name}, ${rupees(booking.price)}. ${slots.service ?? ''}, ${slots.when ?? ''}, ${slots.area ?? ''}. Vendor phone: ${booking.vendor.phone}`;
   return (
     <section className="screen">
-      <h2>{ok ? '✅ Booked' : 'Not confirmed'}</h2>
+      <h2 className={ok ? 'done-banner' : ''}>{ok && <Icon name="check" />}{ok ? 'Booked' : 'Not confirmed'}</h2>
       <article className="card">
         <strong>{booking.vendor.name}</strong>
         <p className="price">{rupees(booking.price)}</p>
         <p>{slots.service}, {slots.when}, {slots.area}</p>
-        <a className="secondary" href={`tel:${booking.vendor.phone}`}>📞 {booking.vendor.phone}</a>
+        <a className="secondary" href={`tel:${booking.vendor.phone}`}><Icon name="phone" /> {booking.vendor.phone}</a>
       </article>
       {booking.say && <p className="say">🔊 {booking.say}</p>}
       {ok && (

@@ -15,10 +15,10 @@ const SLOTS = {
 };
 
 const VENDORS = [
-  { id: 'v1', name: 'Sri Sai Tent House', rating: 4.3, ratingCount: 212, distanceKm: 1.2, phone: '+910000000001', calledPhone: '+910000000001' },
-  { id: 'v2', name: 'Laxmi Decorators & Caterers', rating: 4.1, ratingCount: 98, distanceKm: 2.4, phone: '+910000000002', calledPhone: '+910000000002' },
-  { id: 'v3', name: 'Ganesh Tent & Light', rating: 4.0, ratingCount: 51, distanceKm: 3.1, phone: '+910000000003', calledPhone: '+910000000003' },
-  { id: 'v4', name: 'Balaji Function Services', rating: 3.8, ratingCount: 40, distanceKm: 4.0, phone: '+910000000004', calledPhone: '+910000000004' },
+  { id: 'v1', name: 'Sri Sai Tent House', address: 'KPHB Colony, Kukatpally', rating: 4.3, ratingCount: 212, distanceKm: 1.2, phone: '+910000000001', calledPhone: '+910000000001' },
+  { id: 'v2', name: 'Laxmi Decorators & Caterers', address: 'Allwyn Colony, Kukatpally', rating: 4.1, ratingCount: 98, distanceKm: 2.4, phone: '+910000000002', calledPhone: '+910000000002' },
+  { id: 'v3', name: 'Ganesh Tent & Light', address: 'Balanagar Main Rd, Kukatpally', rating: 4.0, ratingCount: 51, distanceKm: 3.1, phone: '+910000000003', calledPhone: '+910000000003' },
+  { id: 'v4', name: 'Balaji Function Services', address: 'Moosapet, Kukatpally', rating: 3.8, ratingCount: 40, distanceKm: 4.0, phone: '+910000000004', calledPhone: '+910000000004' },
 ];
 
 // What Lakshmi says just before each vendor line in the sample.

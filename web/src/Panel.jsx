@@ -5,7 +5,7 @@ import { rupees, statusText } from './components.jsx';
 const STAGES = {
   home: ['Ask', 'The user says what they need, in Telugu, Hindi, English or a mix.'],
   readback: ['Confirm', 'The app reads back what it understood and asks only what is missing.'],
-  calling: ['Calling', 'Lakshmi, the AI caller, phones nearby vendors and asks for the total price.'],
+  calling: ['Calling', 'Lakshmi, the calling assistant, phones nearby vendors and asks for the total price.'],
   results: ['Quotes', 'Quotes side by side. The user picks one by voice.'],
   confirm: ['Book', 'Read back the choice, then a confirmation call to the vendor.'],
   summary: ['Booked', 'Vendor confirmed. Details ready to share on WhatsApp.'],
@@ -45,7 +45,7 @@ export function Panel({ stage, status, sample, testMode, slots, missing, turns, 
       <Card className="hero">
         <p className="p-kicker">India Runs on Voice · Everyday access</p>
         <h1 className="p-title">Call Chey</h1>
-        <p className="p-meta">Say what you need. An AI caller phones nearby vendors in their language, gets real quotes, and books the one you pick.</p>
+        <p className="p-meta">Say what you need, in your language. Our calling assistant phones nearby vendors, gets real quotes, and books only the one you choose.</p>
         <div className="tags">
           <span>Voice-first</span>
           <span>Telugu · Hindi · English</span>
@@ -65,8 +65,8 @@ export function Panel({ stage, status, sample, testMode, slots, missing, turns, 
         <p className="now-note">{note}</p>
         <p className="now-note muted">Calling mode: <b>{callMode === 'sequential' ? 'One by one' : 'All at once'}</b></p>
         <div className="prow-btns">
-          <button className="pbtn dark" onClick={onSample}>▶ Sample run</button>
-          <button className="pbtn" onClick={onReset}>↺ Start over</button>
+          <button className="pbtn dark" onClick={onSample}>Sample run</button>
+          <button className="pbtn" onClick={onReset}>Start over</button>
         </div>
         {sample && <p className="p-flag">Sample run · example data, not live</p>}
       </Card>
@@ -140,7 +140,7 @@ export function Panel({ stage, status, sample, testMode, slots, missing, turns, 
         </div>
         <ul className="notes">
           <li>Calling rules live in code: 9 am to 8 pm, at most 4 vendors, never the same number twice a day.</li>
-          <li>Lakshmi says she is an AI, never agrees to a payment, and bargains once at most.</li>
+          <li>Lakshmi tells every vendor she is an assistant, never agrees to a payment, and bargains once at most.</li>
           <li>On a real phone the app opens full screen; this frame is only for the demo.</li>
         </ul>
       </Card>
