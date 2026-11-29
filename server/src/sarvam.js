@@ -65,7 +65,8 @@ export async function chat(messages, { temperature = 0.2, maxTokens = 800 } = {}
   const res = await sarvamFetch('/v1/chat/completions', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${config.sarvam.apiKey}` },
-    body: JSON.stringify({ model: config.sarvam.chatModel, messages, temperature, max_tokens: maxTokens }),
+    // reasoning_effort: null turns off the model's long "thinking" step (about 0.3 s instead of several seconds).
+    body: JSON.stringify({ model: config.sarvam.chatModel, messages, temperature, max_tokens: maxTokens, reasoning_effort: null }),
   });
   const data = await res.json();
   return data.choices?.[0]?.message?.content ?? '';

@@ -20,10 +20,17 @@ Return JSON:
   "vendorLanguage": "te" | "hi" | "ur" | "en"
 }
 Rules:
+- "quoted": the vendor said ANY price for the job. It is still "quoted" if GST or other extras are not included,
+  if they ask for an advance, or if the price changed during the call. Put extras in "excludes", the advance in "catch".
 - If the vendor quoted per plate / per hour, multiply by the quantity in the requirement for totalPrice.
-- If the price changed during the call, use the LAST price the vendor agreed to.
+- If the price changed during the call, use the LAST price the vendor agreed to, and set priceChanged true.
 - "needs_user": vendor wants to talk to the real customer or refuses to talk to an assistant.
-- "no_fixed_price": vendor would not give a price ("come and see", "depends").
+- "no_fixed_price": ONLY if the vendor gave no price at all ("come and see", "depends", "can't say on phone").
+
+Example: vendor says "550 per plate, tent 8000" then later "33,000 final, GST extra, advance 5000"
+-> {"outcome":"quoted","totalPrice":33000,"excludes":["GST"],"catch":"wants 5,000 advance","priceChanged":true, ...}
+
+More rules:
 - "unavailable": not available on that date, or doesn't do this work.
 - "alt_offer": only offered a smaller package or another date.
 - In a confirmation call (mode confirm), use "confirmed" if the vendor agreed to the booking at the price, else "not_confirmed".`;
@@ -38,9 +45,11 @@ export async function extractQuote({ transcript, requirement, budget, mode = 'qu
     { maxTokens: 500 },
   );
 
+  // Models sometimes answer "33,000" or "₹33000" instead of a number.
+  const price = Number(String(q.totalPrice ?? '').replace(/[^\d.]/g, ''));
   const quote = {
     outcome: OUTCOMES.includes(q.outcome) ? q.outcome : 'no_fixed_price',
-    totalPrice: Number.isFinite(Number(q.totalPrice)) && Number(q.totalPrice) > 0 ? Math.round(Number(q.totalPrice)) : null,
+    totalPrice: Number.isFinite(price) && price > 0 ? Math.round(price) : null,
     includes: Array.isArray(q.includes) ? q.includes.slice(0, 6) : [],
     excludes: Array.isArray(q.excludes) ? q.excludes.slice(0, 6) : [],
     catch: q.catch || null,
@@ -58,5 +67,13 @@ export async function extractQuote({ transcript, requirement, budget, mode = 'qu
     if (![...spoken, ...plain].includes(quote.totalPrice)) quote.unverifiedPrice = true;
   }
   if (quote.outcome === 'quoted' && !quote.totalPrice) quote.outcome = 'no_fixed_price';
+  // A smaller package or another date must never be ranked as the cheapest full quote.
+  if (quote.outcome === 'quoted' && quote.altOffer && mode === 'quote') quote.outcome = 'alt_offer';
+  // "GST extra / plus GST / GST alag" said by the vendor but missed by the model.
+  const vendorLines = transcript.split('\n').filter((l) => l.startsWith('user:')).join(' ');
+  if (/gst\s*(extra|separate|alag|add|kaadu|ledu)|plus\s*gst|\+\s*gst|without\s*gst/i.test(vendorLines)
+    && !quote.excludes.some((e) => /gst/i.test(e))) {
+    quote.excludes.push('GST');
+  }
   return quote;
 }
