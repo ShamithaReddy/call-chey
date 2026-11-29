@@ -30,7 +30,7 @@ Open **http://localhost:3000**.
 |---|---|
 | `SARVAM_API_KEY` | Speech-to-text (saaras:v4, code-mix), text-to-speech (bulbul:v3), LLM |
 | `GOOGLE_MAPS_API_KEY` | Vendor search (Places API New) and area name (Geocoding API) |
-| `BOLNA_API_KEY`, `BOLNA_AGENT_ID` | Real outbound phone calls. Agent prompt is in [`bolna/agent-prompt.md`](bolna/agent-prompt.md) |
+| `BOLNA_API_KEY`, `BOLNA_AGENT_ID` | Real outbound phone calls. Agent prompts: [`bolna/lakshmi-prompt-en.md`](bolna/lakshmi-prompt-en.md) and [`bolna/lakshmi-prompt-hi.md`](bolna/lakshmi-prompt-hi.md) |
 | `TEST_VENDOR_NUMBERS` | **Test mode**: calls go to these numbers instead of real shops |
 | `LLM_BASE_URL`, `LLM_API_KEY`, `LLM_MODEL` | Optional: any OpenAI-style LLM instead of Sarvam's |
 

@@ -1,4 +1,6 @@
-# Bolna agent prompt: "Call Chey Vendor Caller"
+# Bolna agent prompt: "Call Chey Vendor Caller" (first draft)
+
+> Superseded by the Bolna-generated prompts with our fixes: `lakshmi-prompt-en.md` and `lakshmi-prompt-hi.md`. Use those in the dashboard.
 
 Paste everything below the line into the agent's prompt box in the Bolna dashboard.
 Welcome message: `Namaskaram, I'm Lakshmi, an assistant from Call Chey, calling for a customer about {requirement}. Is this {vendor_name}?`
