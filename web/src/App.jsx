@@ -146,7 +146,13 @@ export default function App() {
       }
       // /?sample opens the sample run straight away (handy for judges without keys).
       if (new URLSearchParams(window.location.search).has('sample')) startDemo();
-    }).catch(() => setError('Cannot reach the Call Chey server.'));
+    }).catch(() => {
+      // No server (static hosting, e.g. the public demo link): run the clickable sample only.
+      const s = { voiceReady: false, callsReady: false, keys: {}, demoOnly: true };
+      statusRef.current = s;
+      setStatus(s);
+      startDemo();
+    });
     return () => closeEvents.current?.();
   }, []);
 
