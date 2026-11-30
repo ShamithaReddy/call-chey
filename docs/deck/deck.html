@@ -1,0 +1,191 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Call Chey</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans:wght@400;600;800&family=Noto+Sans+Telugu:wght@500&display=swap" rel="stylesheet">
+<style>
+@page { size: 1280px 720px; margin: 0; }
+:root { --brand:#1D3C78; --bg:#F6F4EF; --accent:#C9831A; --ok:#1E7F4F; --ink:#1B1F2A; --muted:#5B6270; --line:#E2DED4; }
+* { box-sizing:border-box; margin:0; padding:0; }
+body { font-family:'Noto Sans', sans-serif; color:var(--ink); background:var(--bg); }
+.s { width:1280px; height:720px; padding:52px 80px; position:relative; page-break-after:always; overflow:hidden; background:var(--bg); }
+.s:last-child { page-break-after:auto; }
+.k { font-size:15px; font-weight:600; letter-spacing:.14em; text-transform:uppercase; color:var(--accent); margin-bottom:14px; }
+h1 { font-size:40px; font-weight:800; color:var(--brand); line-height:1.15; margin-bottom:26px; max-width:1000px; }
+p, li { font-size:23px; line-height:1.5; }
+ul { list-style:none; }
+li { padding-left:26px; position:relative; margin-bottom:14px; }
+li::before { content:''; position:absolute; left:0; top:14px; width:10px; height:10px; border-radius:2px; background:var(--brand); }
+.foot { position:absolute; bottom:30px; left:80px; right:80px; display:flex; justify-content:space-between; font-size:14px; color:var(--muted); border-top:1px solid var(--line); padding-top:12px; }
+.cols { display:grid; grid-template-columns:1fr 1fr; gap:28px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:16px; padding:24px 26px; }
+.card h3 { font-size:22px; color:var(--brand); margin-bottom:10px; }
+.card p, .card li { font-size:19px; }
+.card li { margin-bottom:8px; } .card li::before { top:11px; width:8px; height:8px; }
+/* title */
+.title { background:var(--brand); color:#fff; display:flex; align-items:center; gap:60px; }
+.title .k { color:#F2C77E; }
+.title h1 { color:#fff; font-size:84px; margin-bottom:6px; }
+.te { font-family:'Noto Sans Telugu', sans-serif; font-size:30px; color:#D6DEEE; margin-bottom:28px; }
+.title p { font-size:26px; color:#E8ECF5; max-width:620px; }
+.title .foot { color:#B9C4DB; border-color:rgba(255,255,255,.2); }
+.phone { width:300px; border-radius:36px; box-shadow:0 20px 50px rgba(0,0,0,.35); }
+.flow { display:grid; grid-template-columns:repeat(5,1fr); gap:14px; margin-top:8px; }
+.step { background:#fff; border:1px solid var(--line); border-radius:14px; padding:20px 18px; border-top:5px solid var(--brand); }
+.step b { display:block; font-size:21px; color:var(--brand); margin-bottom:8px; }
+.step span { font-size:17px; line-height:1.45; color:var(--ink); display:block; }
+.step.last { border-top-color:var(--ok); }
+.quote { font-size:24px; border-left:5px solid var(--accent); padding:6px 0 6px 22px; margin:6px 0 26px; color:var(--ink); font-style:italic; max-width:1050px; }
+.tag { display:inline-block; font-size:15px; font-weight:600; background:#E6ECF7; color:var(--brand); border-radius:999px; padding:4px 12px; margin:0 6px 6px 0; }
+table { width:100%; border-collapse:collapse; background:#fff; border-radius:14px; overflow:hidden; border:1px solid var(--line); }
+td, th { text-align:left; padding:8px 18px; font-size:16px; border-bottom:1px solid var(--line); vertical-align:top; }
+th { background:#EEF1F7; color:var(--brand); font-size:16px; letter-spacing:.04em; text-transform:uppercase; }
+.close { background:var(--brand); color:#fff; }
+.close h1 { color:#fff; } .close .k { color:#F2C77E; }
+.close li { color:#fff; } .close li::before { background:#F2C77E; }
+.close a { color:#F2C77E; text-decoration:none; }
+.close .foot { color:#B9C4DB; border-color:rgba(255,255,255,.2); }
+</style></head><body>
+
+<!-- 1 Title -->
+<section class="s title">
+  <div style="flex:1">
+    <div class="k">India Runs on Voice · Everyday Access for All</div>
+    <h1>Call Chey</h1>
+    <div class="te">కాల్ చెయ్ · "make the call"</div>
+    <p>Say what you need in Telugu, Hindi or English. Our calling assistant phones nearby vendors, gets real prices, and books only the one you choose.</p>
+  </div>
+  <img class="phone" src="phone.png" alt="Call Chey home screen">
+  <div class="foot"><span>Scaler × Wispr Flow Hackathon · Round 2</span><span>call-chey.vercel.app</span></div>
+</section>
+
+<!-- 2 Problem -->
+<section class="s">
+  <div class="k">The problem</div>
+  <h1>Booking a local service in India still means calling people one by one.</h1>
+  <p class="quote">"I called five caterers. Three didn't pick up, one only said 'come and see', and I still didn't know who was cheaper."</p>
+  <div class="cols">
+    <div class="card"><h3>What people go through</h3><ul>
+      <li>Search, copy numbers, call each vendor</li>
+      <li>Explain the same need again and again</li>
+      <li>Prices are vague: "depends", "come and see"</li>
+      <li>No easy way to compare</li></ul></div>
+    <div class="card"><h3>Who it is hardest for</h3><ul>
+      <li>Parents and older people</li>
+      <li>People more comfortable speaking than typing</li>
+      <li>People who don't use English apps</li>
+      <li>Anyone short on time</li></ul></div>
+  </div>
+  <div class="foot"><span>Call Chey</span><span>2</span></div>
+</section>
+
+<!-- 3 Solution -->
+<section class="s">
+  <div class="k">The solution</div>
+  <h1>One sentence in your language. Real quotes. A booking.</h1>
+  <div class="flow">
+    <div class="step"><b>1. Ask</b><span>"Repu Kokapet lo 50 mandiki catering kavali, budget 40 vela."</span></div>
+    <div class="step"><b>2. Confirm</b><span>The app reads back what it understood and asks only what is missing, like veg or non-veg.</span></div>
+    <div class="step"><b>3. Calls</b><span>Lakshmi, the calling assistant, phones nearby vendors found on Google Maps.</span></div>
+    <div class="step"><b>4. Quotes</b><span>Total prices side by side with rating and distance. Pick one by voice.</span></div>
+    <div class="step last"><b>5. Book</b><span>Lakshmi calls back to confirm. Details ready to share on WhatsApp.</span></div>
+  </div>
+  <div class="cols" style="margin-top:28px">
+    <div class="card"><h3>Built for trust</h3><ul>
+      <li>Lakshmi always says she is an assistant</li>
+      <li>Never agrees to a payment</li>
+      <li>Books only after the user says yes</li></ul></div>
+    <div class="card"><h3>Your way of calling</h3><ul>
+      <li>All at once: quotes in a few minutes</li>
+      <li>One by one: decide after each call</li>
+      <li>Speak, or type if speaking isn't possible</li></ul></div>
+  </div>
+  <div class="foot"><span>Call Chey</span><span>3</span></div>
+</section>
+
+<!-- 4 How it works -->
+<section class="s">
+  <div class="k">How it is built</div>
+  <h1>Real calls, real vendors, working today.</h1>
+  <table>
+    <tr><th style="width:24%">Part</th><th style="width:30%">Tool</th><th>What it does</th></tr>
+    <tr><td>Understanding speech</td><td>Sarvam AI (Saaras, Bulbul)</td><td>Speech to text for Telugu, Hindi, English and code-mixed speech; replies spoken back</td></tr>
+    <tr><td>Understanding the need</td><td>Sarvam LLM + rules in code</td><td>Service, date, area, people, food, budget. Number and area checks in code, not left to the AI</td></tr>
+    <tr><td>Finding vendors</td><td>Google Places API</td><td>Nearby vendors with phone numbers, ratings and distance</td></tr>
+    <tr><td>Calling vendors</td><td>Bolna voice agent</td><td>Phone calls in Hindi and English; asks for the full price; confirms the booking</td></tr>
+    <tr><td>Reading the call</td><td>Transcript → structured quote</td><td>Price, GST, availability, or "needs to talk to you"</td></tr>
+  </table>
+  <p style="margin-top:20px; font-size:19px; color:var(--muted)">Calling rules live in code: 9 am to 8 pm only, at most 4 vendors per request, never the same number twice a day. Runs with <b>docker compose up</b>; a sample run works without any keys.</p>
+  <div class="foot"><span>Call Chey</span><span>4</span></div>
+</section>
+
+<!-- 5 Users -->
+<section class="s">
+  <div class="k">Users</div>
+  <h1>For anyone who would rather speak than search.</h1>
+  <div class="cols">
+    <div class="card"><h3>Who uses it</h3><ul>
+      <li>Families planning functions: catering, tents, decoration</li>
+      <li>People moving house: tempo and packers</li>
+      <li>Home repairs: plumber, electrician, painter</li>
+      <li>Parents and older people who find apps hard</li></ul></div>
+    <div class="card"><h3>Why vendors benefit too</h3><ul>
+      <li>Real enquiries by phone, the way they already work</li>
+      <li>No app to install, no listing fee</li>
+      <li>The customer's need is clear before the call ends</li></ul></div>
+  </div>
+  <div class="card" style="margin-top:18px"><h3>How many people</h3>
+    <p>Telugu is spoken by about 8 crore people and Hindi by about 52 crore (Census 2011). Most Indians now go online on a phone, and many prefer voice to typing. We start with Telugu and Hindi speakers in Hyderabad who book a function or home service a few times a year, then grow to every Indian language the voice tools support.</p></div>
+  <div class="foot"><span>Call Chey</span><span>5</span></div>
+</section>
+
+<!-- 6 Risks -->
+<section class="s">
+  <div class="k">Dependencies and risks</div>
+  <h1>What it depends on, and what can go wrong.</h1>
+  <table>
+    <tr><th style="width:32%">Risk</th><th>How we handle it</th></tr>
+    <tr><td>Vendors ignore unknown numbers</td><td>A dedicated Indian number with a verified caller name</td></tr>
+    <tr><td>Vendor won't give a fixed price</td><td>Marked "no fixed price" or "wants to talk to you", never guessed</td></tr>
+    <tr><td>AI mishears numbers or areas</td><td>Read-back before any call; number and area checks done in code</td></tr>
+    <tr><td>Annoying vendors with calls</td><td>Calling hours, a 4-vendor limit, no repeat calls in a day</td></tr>
+    <tr><td>Depends on Sarvam (speech, AI), Google Places (vendors), Bolna (calls)</td><td>Each sits behind its own small module. If one stops working, the app shows "key not set" and the sample run still works. If one gets costly, we can swap it: Sarvam for another Indian speech model, Google for a city vendor list we build up, Bolna for another voice-calling platform or our own telephony</td></tr>
+    <tr><td>Calls cost money per minute</td><td>Calls are short (about 1 to 2 minutes) and limited to 4 vendors; a small fee per confirmed booking covers them</td></tr>
+    <tr><td>Telugu on the vendor call</td><td>Hindi and English today; Telugu calls once the voice provider supports it</td></tr>
+  </table>
+  <div class="foot"><span>Call Chey</span><span>6</span></div>
+</section>
+
+<!-- 7 Launch -->
+<section class="s">
+  <div class="k">Launch plan</div>
+  <h1>Start in one city, one need, then grow.</h1>
+  <div class="flow" style="grid-template-columns:repeat(3,1fr)">
+    <div class="step"><b>Month 1 · Hyderabad pilot</b><span>Catering and tent services for functions. Friends and family first, then local WhatsApp groups. Learn where calls fail.</span></div>
+    <div class="step"><b>Months 2–3 · More services</b><span>Movers, plumbers, electricians, painters. Telugu on vendor calls. Remember good vendors for repeat bookings.</span></div>
+    <div class="step last"><b>Months 4–6 · More cities</b><span>Andhra Pradesh and Telangana towns, then Hindi-speaking cities. A small fee per confirmed booking.</span></div>
+  </div>
+  <div class="cols" style="margin-top:28px">
+    <div class="card"><h3>What we will measure</h3><ul>
+      <li>Requests that end in a booking</li>
+      <li>Vendors who pick up and give a price</li>
+      <li>Users who come back for a second need</li></ul></div>
+    <div class="card"><h3>Next in the product</h3><ul>
+      <li>User-set bargaining: start price, limit, rounds</li>
+      <li>Live call transcript on screen</li>
+      <li>WhatsApp entry point</li></ul></div>
+  </div>
+  <div class="foot"><span>Call Chey</span><span>7</span></div>
+</section>
+
+<!-- 8 Close -->
+<section class="s close">
+  <div class="k">Try it</div>
+  <h1>India runs on voice. Now local services do too.</h1>
+  <ul style="margin-top:30px">
+    <li>Live sample run: <a>call-chey.vercel.app</a></li>
+    <li>Code: <a>github.com/ShamithaReddy/call-chey</a> · runs with docker compose up</li>
+    <li>Real calls need Sarvam, Google and Bolna keys (see README)</li>
+  </ul>
+  <div class="foot"><span>Call Chey · Everyday Access for All</span><span>Thank you</span></div>
+</section>
+
+</body></html>
